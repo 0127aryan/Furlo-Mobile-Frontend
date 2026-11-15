@@ -1,11 +1,15 @@
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { useRouter } from 'expo-router'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { palette } from '@/constants/theme'
+import { AppFonts, palette } from '@/constants/theme'
 import { writeAnalyticsConsent } from '@/lib/analyticsConsent'
 import { useAnalyticsConsent } from '@/lib/useAnalyticsConsent'
 
 export function AnalyticsConsentPrompt() {
   const consent = useAnalyticsConsent()
+  const insets = useSafeAreaInsets()
+  const router = useRouter()
 
   if (consent !== null) {
     return null
@@ -20,82 +24,88 @@ export function AnalyticsConsentPrompt() {
   }
 
   return (
-    <Modal transparent animationType="fade" visible>
-      <View style={styles.backdrop}>
-        <View style={styles.card}>
-          <Text style={styles.title}>Help us improve Furlo</Text>
-          <Text style={styles.body}>
-            Optional analytics from Firebase and PostHog help us understand which features work. Ads
-            from Google help support the app. You can decline and keep using Furlo. Crash reports use
-            Sentry.
-          </Text>
-          <View style={styles.actions}>
-            <Pressable style={styles.secondaryBtn} onPress={decline}>
-              <Text style={styles.secondaryText}>Not now</Text>
-            </Pressable>
-            <Pressable style={styles.primaryBtn} onPress={accept}>
-              <Text style={styles.primaryText}>Allow</Text>
-            </Pressable>
-          </View>
-        </View>
+    <View
+      style={[styles.banner, { paddingBottom: Math.max(insets.bottom, 16) }]}
+      accessibilityRole="summary"
+      accessibilityLabel="Cookie consent"
+    >
+      <Text style={styles.body}>
+        We use Google Analytics and PostHog to understand how Furlo is used, and Google ads to support
+        the app. Error reports go to Sentry. See our{' '}
+        <Text style={styles.link} onPress={() => router.push('/privacy')}>
+          Privacy Policy
+        </Text>
+        .
+      </Text>
+      <View style={styles.actions}>
+        <Pressable style={styles.declineBtn} onPress={decline} accessibilityRole="button">
+          <Text style={styles.declineText}>Decline</Text>
+        </Pressable>
+        <Pressable style={styles.acceptBtn} onPress={accept} accessibilityRole="button">
+          <Text style={styles.acceptText}>Accept</Text>
+        </Pressable>
       </View>
-    </Modal>
+    </View>
   )
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(1, 30, 20, 0.45)',
-    justifyContent: 'flex-end',
-    padding: 16,
-  },
-  card: {
+  banner: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 100,
     backgroundColor: palette.cream,
-    borderRadius: 16,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: palette.border,
-  },
-  title: {
-    fontFamily: 'Outfit_700Bold',
-    fontSize: 18,
-    color: palette.charcoal,
-    marginBottom: 8,
+    borderTopWidth: 1,
+    borderTopColor: palette.cardLine,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    gap: 12,
+    shadowColor: palette.ink,
+    shadowOffset: { width: 0, height: -8 },
+    shadowOpacity: 0.08,
+    shadowRadius: 24,
+    elevation: 12,
   },
   body: {
-    fontFamily: 'PlusJakartaSans_400Regular',
-    fontSize: 14,
+    fontFamily: AppFonts.body,
+    fontSize: 13,
     lineHeight: 20,
     color: palette.muted,
-    marginBottom: 16,
+  },
+  link: {
+    fontFamily: AppFonts.bodyMedium,
+    color: palette.brown,
+    textDecorationLine: 'underline',
   },
   actions: {
     flexDirection: 'row',
-    gap: 10,
     justifyContent: 'flex-end',
+    gap: 8,
   },
-  secondaryBtn: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+  declineBtn: {
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: palette.border,
-  },
-  secondaryText: {
-    fontFamily: 'PlusJakartaSans_600SemiBold',
-    fontSize: 14,
-    color: palette.charcoal,
-  },
-  primaryBtn: {
+    borderColor: palette.cardLine,
+    backgroundColor: '#fff',
     paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 999,
-    backgroundColor: palette.amber,
+    paddingVertical: 8,
   },
-  primaryText: {
-    fontFamily: 'PlusJakartaSans_600SemiBold',
-    fontSize: 14,
+  declineText: {
+    fontFamily: AppFonts.bodyMedium,
+    fontSize: 13,
+    color: palette.muted,
+  },
+  acceptBtn: {
+    borderRadius: 999,
+    backgroundColor: palette.brown,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  acceptText: {
+    fontFamily: AppFonts.bodyMedium,
+    fontSize: 13,
     color: '#fff',
   },
 })

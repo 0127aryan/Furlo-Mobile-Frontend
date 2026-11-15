@@ -1,10 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { logout } from '@/api/auth';
+import { deleteAccount, logout } from '@/api/auth';
 import { CommunityDisclaimerFooter } from '@/components/common/CommunityDisclaimerFooter';
 import { FurloLoadingScreen } from '@/components/FurloLoadingScreen';
 import { AppFonts, palette, TapTarget } from '@/constants/theme';
@@ -28,6 +28,7 @@ export function ProfileMenuSheet({ visible, onClose }: Props) {
   const user = useAuthStore((s) => s.user);
   const showOps = isAdminUser(user);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   function openPage(href: (typeof LINKS)[number]['href']) {
     onClose();
@@ -35,7 +36,7 @@ export function ProfileMenuSheet({ visible, onClose }: Props) {
   }
 
   async function handleLogout() {
-    if (loggingOut) return;
+    if (loggingOut || deletingAccount) return;
     setLoggingOut(true);
     onClose();
     try {
@@ -45,8 +46,43 @@ export function ProfileMenuSheet({ visible, onClose }: Props) {
     }
   }
 
+  function handleDeleteAccount() {
+    if (loggingOut || deletingAccount) return;
+    Alert.alert(
+      'Delete account',
+      'Delete your account and all of your pets, posts, and other data? This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete account',
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              setDeletingAccount(true);
+              try {
+                await deleteAccount();
+                onClose();
+                router.replace('/join');
+              } catch (err) {
+                setDeletingAccount(false);
+                Alert.alert(
+                  'Could not delete account',
+                  err instanceof Error ? err.message : 'Please try again.',
+                );
+              }
+            })();
+          },
+        },
+      ],
+    );
+  }
+
   if (loggingOut) {
     return <FurloLoadingScreen caption="Signing you out" />;
+  }
+
+  if (deletingAccount) {
+    return <FurloLoadingScreen caption="Deleting account…" />;
   }
 
   return (
@@ -93,6 +129,16 @@ export function ProfileMenuSheet({ visible, onClose }: Props) {
                 <View style={styles.opsRow}>
                   <Ionicons name="log-out-outline" size={18} color="#BA1A1A" />
                   <Text style={styles.logoutLabel}>Log Out</Text>
+                </View>
+              </Pressable>
+            ) : null}
+            {user ? (
+              <Pressable
+                onPress={handleDeleteAccount}
+                style={({ pressed }) => [styles.linkRow, pressed && styles.logoutRowPressed]}>
+                <View style={styles.opsRow}>
+                  <Ionicons name="trash-outline" size={18} color="#BA1A1A" />
+                  <Text style={styles.logoutLabel}>Delete Account</Text>
                 </View>
               </Pressable>
             ) : null}

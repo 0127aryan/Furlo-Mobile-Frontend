@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
+import { Image, type ImageLoadEventData } from 'expo-image';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -34,6 +34,7 @@ type Props = {
 };
 
 const CARD_GUTTER = 32;
+const MAX_MEDIA_HEIGHT = 620;
 
 function firstRecord<T>(value: T | T[] | null | undefined): T | undefined {
   if (Array.isArray(value)) return value[0];
@@ -55,6 +56,9 @@ export function PostCard({ post, onReport, onPatch, onPress }: Props) {
   const likeCount = post.like_count || 0;
   const [showMenu, setShowMenu] = useState(false);
   const [mediaIndex, setMediaIndex] = useState(0);
+  const [mediaAspect, setMediaAspect] = useState<number | null>(null);
+  const [frameWidth, setFrameWidth] = useState(0);
+  const windowWidth = Dimensions.get('window').width;
   const [showComments, setShowComments] = useState(false);
   const [comments, setComments] = useState<CommentItem[]>([]);
   const [commentInput, setCommentInput] = useState('');
@@ -95,7 +99,27 @@ export function PostCard({ post, onReport, onPatch, onPress }: Props) {
   }, [post.comment_count, post.id, showComments, onPatch]);
 
   const media = Array.isArray(post.media) ? post.media.filter((item) => item?.id && item?.media_url) : [];
-  const cardWidth = Dimensions.get('window').width - CARD_GUTTER;
+  const cardWidth = frameWidth || windowWidth - CARD_GUTTER;
+  const frameHeight = mediaAspect
+    ? Math.min(cardWidth / mediaAspect, MAX_MEDIA_HEIGHT)
+    : Math.round(cardWidth * (9 / 16));
+
+  useEffect(() => {
+    setMediaAspect(null);
+    setMediaIndex(0);
+  }, [post.id]);
+
+  function handleMediaLoad(event: ImageLoadEventData) {
+    const { width, height } = event.source;
+    if (!width || !height) return;
+    const ratio = width / height;
+    if (media.length <= 1) {
+      setMediaAspect(ratio);
+      return;
+    }
+    const clamped = Math.max(0.75, Math.min(1.91, ratio));
+    setMediaAspect((prev) => (prev ? Math.min(prev, clamped) : clamped));
+  }
   const authorName = pet?.name || 'Pet';
   const authorHandle = pet?.username ? `@${pet.username}` : '';
   const rawAvatar = asString(pet?.profile_image_url);
@@ -258,7 +282,18 @@ export function PostCard({ post, onReport, onPatch, onPress }: Props) {
       </View>
 
       {media.length > 0 ? (
-        <View style={{ position: 'relative' }}>
+        <View
+          style={{
+            position: 'relative',
+            width: '100%',
+            height: frameHeight,
+            backgroundColor: media.length > 1 ? '#0d1110' : 'transparent',
+            overflow: 'hidden',
+          }}
+          onLayout={(event) => {
+            const nextWidth = event.nativeEvent.layout.width;
+            if (nextWidth > 0 && nextWidth !== frameWidth) setFrameWidth(nextWidth);
+          }}>
           <ScrollView
             horizontal
             pagingEnabled
@@ -271,8 +306,9 @@ export function PostCard({ post, onReport, onPatch, onPress }: Props) {
               <Image
                 key={item.id}
                 source={{ uri: item.media_url }}
-                style={{ width: cardWidth, height: 320 }}
-                contentFit="cover"
+                style={{ width: cardWidth, height: frameHeight }}
+                contentFit={media.length === 1 ? 'cover' : 'contain'}
+                onLoad={handleMediaLoad}
               />
             ))}
           </ScrollView>

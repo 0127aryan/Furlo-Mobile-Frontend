@@ -328,6 +328,12 @@ export async function logout() {
   }
 }
 
+export async function deleteAccount() {
+  await apiFetch('/auth/account', { method: 'DELETE' });
+  await clearTokens();
+  useAuthStore.getState().clearAuth();
+}
+
 export function checkUsername(username: string) {
   return apiFetch<{ available: boolean }>(
     `/auth/check-username?username=${encodeURIComponent(username)}`,

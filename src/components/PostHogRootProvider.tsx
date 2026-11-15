@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
+import { View } from 'react-native'
 import { PostHogProvider, usePostHog } from 'posthog-react-native'
 
 import { AnalyticsConsentPrompt } from '@/components/AnalyticsConsentPrompt'
@@ -24,12 +25,12 @@ function PostHogConsentSync() {
 
 export function PostHogRootProvider({ children }: { children: ReactNode }) {
   const shell = (
-    <>
+    <View style={{ flex: 1 }}>
       <FirebaseAnalyticsBootstrap />
       <FirebaseScreenTracker />
       {children}
       <AnalyticsConsentPrompt />
-    </>
+    </View>
   )
 
   if (!POSTHOG_KEY) return shell

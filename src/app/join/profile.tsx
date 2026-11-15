@@ -18,6 +18,7 @@ import {
 } from 'react-native';
 
 import { checkUsername } from '@/api/auth';
+import { TermsBody } from '@/components/legal/TermsBody';
 import { OnboardingShell } from '@/components/onboarding/OnboardingShell';
 import { PetDateOfBirthField } from '@/components/profile/PetDateOfBirthField';
 import { BREEDS_BY_PET_TYPE, PET_TYPE_OPTIONS } from '@/constants/petData';
@@ -44,6 +45,7 @@ export default function JoinProfileScreen() {
   const [termsAccepted, setTermsAccepted] = useState(onboardingData?.termsAccepted ?? false);
   const [marketingOptIn, setMarketingOptIn] = useState(onboardingData?.marketingOptIn ?? false);
   const [termsModalOpen, setTermsModalOpen] = useState(false);
+  const [showFullTerms, setShowFullTerms] = useState(false);
   const [marketingModalOpen, setMarketingModalOpen] = useState(false);
 
   const [petName, setPetName] = useState(onboardingData?.petName || '');
@@ -431,21 +433,42 @@ export default function JoinProfileScreen() {
       </KeyboardAvoidingView>
 
       <Modal visible={termsModalOpen} animationType="fade" transparent>
-        <Pressable style={styles.modalScrim} onPress={() => setTermsModalOpen(false)}>
+        <Pressable
+          style={styles.modalScrim}
+          onPress={() => {
+            setTermsModalOpen(false);
+            setShowFullTerms(false);
+          }}>
           <Pressable style={styles.modalSheet} onPress={(e) => e.stopPropagation()}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Terms of Service</Text>
-              <Pressable onPress={() => setTermsModalOpen(false)} hitSlop={8}>
+              <Pressable
+                onPress={() => {
+                  setTermsModalOpen(false);
+                  setShowFullTerms(false);
+                }}
+                hitSlop={8}>
                 <Ionicons name="close" size={24} color={palette.forest} />
               </Pressable>
             </View>
-            <Text style={styles.modalBody}>
-              By using Furlo you agree to our community guidelines, acceptable use, and privacy practices. You must be
-              18+ or have guardian consent to register.
-            </Text>
-            <Pressable onPress={() => router.push('/terms')}>
-              <Text style={styles.modalLink}>Read full Terms of Service</Text>
-            </Pressable>
+            {showFullTerms ? (
+              <ScrollView style={styles.modalScroll} keyboardShouldPersistTaps="handled">
+                <Pressable onPress={() => setShowFullTerms(false)}>
+                  <Text style={[styles.modalLink, { marginBottom: 12 }]}>Back to summary</Text>
+                </Pressable>
+                <TermsBody />
+              </ScrollView>
+            ) : (
+              <>
+                <Text style={styles.modalBody}>
+                  By using Furlo you agree to our community guidelines, acceptable use, and privacy practices. You must be
+                  18+ or have guardian consent to register.
+                </Text>
+                <Pressable onPress={() => setShowFullTerms(true)}>
+                  <Text style={styles.modalLink}>Read full Terms of Service</Text>
+                </Pressable>
+              </>
+            )}
           </Pressable>
         </Pressable>
       </Modal>
@@ -701,6 +724,7 @@ const styles = StyleSheet.create({
   checkText: { flex: 1, fontFamily: AppFonts.body, fontSize: 13, lineHeight: 20, color: palette.muted },
   checkLink: { fontFamily: AppFonts.bodySemi, color: palette.brown, textDecorationLine: 'underline' },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  modalScroll: { maxHeight: 420 },
   modalBody: { fontFamily: AppFonts.body, fontSize: 14, lineHeight: 22, color: palette.muted },
   modalLink: {
     fontFamily: AppFonts.bodySemi,
