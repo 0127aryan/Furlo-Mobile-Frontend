@@ -16,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as WebBrowser from 'expo-web-browser';
 
 import { login, resendConfirmation, signup, startGoogleSignIn, verifyEmailOtp } from '@/api/auth';
+import { BrandLogo } from '@/components/BrandLogo';
 import { GoogleIcon } from '@/components/GoogleIcon';
 import { FurloLoadingScreen } from '@/components/FurloLoadingScreen';
 import { AppFonts, palette, TapTarget } from '@/constants/theme';
@@ -234,10 +235,7 @@ export default function JoinScreen() {
               </View>
             ) : (
               <View style={styles.cardInner}>
-                <View style={styles.brandRow}>
-                  <Ionicons name="paw" size={26} color={palette.amber} />
-                  <Text style={styles.brand}>furlo</Text>
-                </View>
+                <BrandLogo size={28} wordmarkStyle={{ color: palette.brown }} />
 
                 <View style={styles.tabs}>
                   <Pressable
@@ -370,10 +368,7 @@ export default function JoinScreen() {
       </KeyboardAvoidingView>
 
       <View style={styles.footer}>
-        <View style={styles.brandRow}>
-          <Ionicons name="paw" size={20} color="#fff" />
-          <Text style={styles.footerBrand}>furlo</Text>
-        </View>
+        <BrandLogo size={22} wordmarkStyle={styles.footerBrand} />
         <Text style={styles.footerCopy}>© 2026 FURLO. Where Pets Belong.</Text>
       </View>
         </>

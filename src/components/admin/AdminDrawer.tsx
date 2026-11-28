@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { usePathname, useRouter } from 'expo-router';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AdminCountBadge } from '@/components/admin/AdminCountBadge';
@@ -66,9 +66,11 @@ export function AdminDrawer({ visible, onClose }: Props) {
           style={[styles.panel, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }]}
           onPress={(e) => e.stopPropagation()}>
           <View style={styles.brandRow}>
-            <View style={styles.brandIcon}>
-              <Ionicons name="shield-checkmark" size={20} color="#fff" />
-            </View>
+            <Image
+              source={require('../../../assets/images/brand-mark.png')}
+              style={styles.brandLogo}
+              accessibilityLabel="Furlo"
+            />
             <View style={{ flex: 1 }}>
               <Text style={styles.brand}>Furlo Ops</Text>
               <Text style={styles.brandSub}>Super Admin</Text>
@@ -155,13 +157,10 @@ const styles = StyleSheet.create({
     borderBottomColor: adminColors.evergreenSoft,
     marginBottom: 16,
   },
-  brandIcon: {
+  brandLogo: {
     width: 36,
     height: 36,
-    borderRadius: 12,
-    backgroundColor: adminColors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderRadius: 18,
   },
   brand: { fontFamily: AppFonts.heading, fontSize: 18, color: '#fff' },
   brandSub: {

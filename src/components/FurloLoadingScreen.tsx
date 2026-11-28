@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Image, StyleSheet, Text, View } from 'react-native';
 
 import { AppFonts, palette } from '@/constants/theme';
 
@@ -60,6 +60,11 @@ export function FurloLoadingScreen({ caption = 'Preparing experience' }: Props) 
   return (
     <View style={styles.screen} accessibilityLabel="Loading Furlo">
       <View style={styles.center}>
+        <Image
+          source={require('../../assets/images/brand-mark.png')}
+          style={styles.logo}
+          accessibilityLabel="Furlo"
+        />
         <Text style={styles.wordmark}>furlo</Text>
         <Text style={styles.tagline}>Where Pets Belong</Text>
         <View style={styles.dots}>
@@ -104,12 +109,19 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   center: { alignItems: 'center' },
+  logo: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    marginBottom: 16,
+  },
   wordmark: {
     fontFamily: AppFonts.heading,
     color: palette.amber,
-    fontSize: 56,
+    fontSize: 44,
     letterSpacing: -1,
     marginBottom: 12,
+    textTransform: 'lowercase',
   },
   tagline: {
     fontFamily: AppFonts.body,

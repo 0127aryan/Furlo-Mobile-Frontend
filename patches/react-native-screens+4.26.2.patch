@@ -1,0 +1,19 @@
+diff --git a/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/ScreensModule.kt b/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/ScreensModule.kt
+index 5a6245c..187dc03 100644
+--- a/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/ScreensModule.kt
++++ b/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/ScreensModule.kt
+@@ -55,8 +55,12 @@ class ScreensModule(
+     }
+ 
+     private fun setupFabric() {
+-        val fabricUIManager =
+-            UIManagerHelper.getUIManager(reactContext, UIManagerType.FABRIC) as FabricUIManager
++        // During bridgeless teardown/reload, getUIManager can return null when
++        // ReactHostImpl.reactInstance is already cleared. Skip setup rather than
++        // crash with NPE casting null to FabricUIManager (software-mansion#4699).
++        val uiManager =
++            UIManagerHelper.getUIManager(reactContext, UIManagerType.FABRIC) ?: return
++        val fabricUIManager = uiManager as FabricUIManager
+         proxy?.apply {
+             nativeAddMutationsListener(fabricUIManager)
+         }
