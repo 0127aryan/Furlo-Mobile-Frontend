@@ -42,7 +42,7 @@ export function TermsBody() {
       <Text style={s.sectionTitle}>5. Governing Law</Text>
       <Text style={s.body}>
         These Terms are governed by the laws of India. Disputes shall be subject to the exclusive jurisdiction of
-        the courts in Bengaluru, Karnataka. Questions? Email <Text style={s.bodyStrong}>support@furlopets.in</Text>.
+        the courts in Jaipur, Rajasthan. Questions? Email <Text style={s.bodyStrong}>support@furlopets.in</Text>.
       </Text>
     </View>
   );
