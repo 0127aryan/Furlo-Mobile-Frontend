@@ -6,7 +6,7 @@ export function TermsBody() {
   return (
     <View style={{ gap: 12 }}>
       <Text style={s.eyebrow}>Legal & Compliance</Text>
-      <Text style={s.meta}>Effective Date: June 2026 · Version 1.0</Text>
+      <Text style={s.meta}>Effective Date: Nov 2026 · Version 1.1</Text>
       <View style={s.intro}>
         <Text style={s.introText}>
           Welcome to <Text style={s.introStrong}>Furlo</Text>! These Terms govern your access to and use of the

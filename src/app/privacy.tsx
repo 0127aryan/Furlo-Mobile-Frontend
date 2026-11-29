@@ -8,7 +8,7 @@ export default function PrivacyScreen() {
   return (
     <InfoPageLayout title="Privacy Policy">
       <Text style={s.eyebrow}>Legal & Data Protection</Text>
-      <Text style={s.meta}>Last Updated: June 2026 · DPDPA 2023 Compliant</Text>
+      <Text style={s.meta}>Last Updated: Nov 2026 · DPDPA 2023 Compliant</Text>
       <View style={s.intro}>
         <Text style={s.introText}>
           At <Text style={s.introStrong}>Furlo</Text>, we value your trust and are committed to protecting the
