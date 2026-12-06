@@ -16,11 +16,13 @@ import {
 
 import { useRouter } from 'expo-router';
 
-import { createComment, getComments, likePost } from '@/api/posts';
+import { createComment, getComments, likePost, savePost, unsavePost } from '@/api/posts';
 import { ListRowsSkeleton } from '@/components/skeletons';
 import { PetStatusBadges } from '@/components/profile/PetStatusBadges';
 import { AppFonts, palette, TapTarget } from '@/constants/theme';
 import { formatRelativeTime } from '@/lib/formatTime';
+import { parseCaptionSegments } from '@/lib/hashtags';
+import { appendUniqueById, dedupeById } from '@/lib/pagination';
 import { petHref } from '@/lib/petHref';
 import { getCommentVerb, getCommentVerbPlural } from '@/lib/petVerbMap';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -29,7 +31,12 @@ import type { CommentItem, Post } from '@/types/api';
 type Props = {
   post: Post;
   onReport: (postId: string) => void;
-  onPatch?: (postId: string, patch: Partial<Pick<Post, 'like_count' | 'comment_count' | 'hasLiked'>>) => void;
+  onPatch?: (
+    postId: string,
+    patch: Partial<Pick<Post, 'like_count' | 'comment_count' | 'hasLiked' | 'hasSaved'>>,
+  ) => void;
+  onSavedChange?: (postId: string, saved: boolean, post: Post) => void;
+  onPressHashtag?: (tagSlug: string) => void;
   onPress?: () => void;
 };
 
@@ -45,14 +52,27 @@ function asString(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
 
-export function PostCard({ post, onReport, onPatch, onPress }: Props) {
+export function PostCard({
+  post,
+  onReport,
+  onPatch,
+  onSavedChange,
+  onPressHashtag,
+  onPress,
+}: Props) {
   const router = useRouter();
   const activePet = useAuthStore((s) => s.activePet);
+  const user = useAuthStore((s) => s.user);
   const pet = firstRecord(post.pets);
   const community = firstRecord(post.communities);
   const petSpecies = pet?.species || pet?.pet_type;
   const isQuestion = post.post_type === 'question';
   const hasLiked = !!post.hasLiked;
+  const [localSaved, setLocalSaved] = useState<boolean | null>(null);
+  useEffect(() => {
+    setLocalSaved(null);
+  }, [post.id, post.hasSaved]);
+  const hasSaved = localSaved !== null ? localSaved : !!post.hasSaved;
   const likeCount = post.like_count || 0;
   const [showMenu, setShowMenu] = useState(false);
   const [mediaIndex, setMediaIndex] = useState(0);
@@ -89,16 +109,19 @@ export function PostCard({ post, onReport, onPatch, onPress }: Props) {
     if (showComments && grew) {
       getComments(post.id)
         .then((list) => {
-          setComments(list);
-          if (list.length > nextCount) {
-            onPatch?.(post.id, { comment_count: list.length });
+          const unique = dedupeById(list);
+          setComments(unique);
+          if (unique.length > nextCount) {
+            onPatch?.(post.id, { comment_count: unique.length });
           }
         })
         .catch(() => {});
     }
   }, [post.comment_count, post.id, showComments, onPatch]);
 
-  const media = Array.isArray(post.media) ? post.media.filter((item) => item?.id && item?.media_url) : [];
+  const media = Array.isArray(post.media)
+    ? dedupeById(post.media.filter((item) => item?.id && item?.media_url))
+    : [];
   const cardWidth = frameWidth || windowWidth - CARD_GUTTER;
   const frameHeight = mediaAspect
     ? Math.min(cardWidth / mediaAspect, MAX_MEDIA_HEIGHT)
@@ -142,13 +165,36 @@ export function PostCard({ post, onReport, onPatch, onPress }: Props) {
     }
   }
 
+  async function handleToggleSave() {
+    if (!user?.id && !activePet?.id) {
+      Alert.alert('Save Bark', 'Please sign in to save barks.');
+      return;
+    }
+    const prevSaved = hasSaved;
+    const nextSaved = !prevSaved;
+    setLocalSaved(nextSaved);
+    onPatch?.(post.id, { hasSaved: nextSaved });
+    onSavedChange?.(post.id, nextSaved, { ...post, hasSaved: nextSaved });
+    try {
+      const data = nextSaved ? await savePost(post.id) : await unsavePost(post.id);
+      const resolved = typeof data?.hasSaved === 'boolean' ? data.hasSaved : nextSaved;
+      setLocalSaved(resolved);
+      onPatch?.(post.id, { hasSaved: resolved });
+    } catch (err) {
+      setLocalSaved(prevSaved);
+      onPatch?.(post.id, { hasSaved: prevSaved });
+      onSavedChange?.(post.id, prevSaved, { ...post, hasSaved: prevSaved });
+      Alert.alert('Save Bark', err instanceof Error ? err.message : 'Could not update saved bark.');
+    }
+  }
+
   async function handleToggleComments() {
     const next = !showComments;
     setShowComments(next);
     if (next && comments.length === 0) {
       setLoadingComments(true);
       try {
-        const list = await getComments(post.id);
+        const list = dedupeById(await getComments(post.id));
         setComments(list);
         if (list.length !== (post.comment_count || 0)) {
           onPatch?.(post.id, { comment_count: list.length });
@@ -168,7 +214,7 @@ export function PostCard({ post, onReport, onPatch, onPress }: Props) {
     try {
       const data = await createComment(post.id, activePet.id, content);
       if (data.comment) {
-        setComments((prev) => [...prev, data.comment]);
+        setComments((prev) => appendUniqueById(prev, [data.comment]));
         onPatch?.(post.id, {
           comment_count: data.commentCount ?? Math.max(post.comment_count || 0, comments.length) + 1,
         });
@@ -236,9 +282,28 @@ export function PostCard({ post, onReport, onPatch, onPress }: Props) {
             </View>
           </Pressable>
 
-          <Pressable onPress={() => setShowMenu((v) => !v)} hitSlop={8} style={styles.menuBtn}>
-            <Ionicons name="ellipsis-horizontal" size={20} color={palette.faded} />
-          </Pressable>
+          <View style={styles.headerActions}>
+            <Pressable
+              onPress={handleToggleSave}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={hasSaved ? 'Remove from saved barks' : 'Save bark'}
+              style={styles.menuBtn}>
+              <Ionicons
+                name={hasSaved ? 'bookmark' : 'bookmark-outline'}
+                size={20}
+                color={hasSaved ? palette.amber : palette.faded}
+              />
+            </Pressable>
+            <Pressable
+              onPress={() => setShowMenu((v) => !v)}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="More options"
+              style={styles.menuBtn}>
+              <Ionicons name="ellipsis-horizontal" size={20} color={palette.faded} />
+            </Pressable>
+          </View>
         </View>
 
         {isQuestion ? (
@@ -345,7 +410,26 @@ export function PostCard({ post, onReport, onPatch, onPress }: Props) {
 
       {post.caption ? (
         <Pressable onPress={isQuestion ? handleQuestionPress : undefined} disabled={!isQuestion && !onPress}>
-          <Text style={styles.caption}>{post.caption}</Text>
+          <Text style={styles.caption}>
+            {parseCaptionSegments(post.caption).map((seg, idx) =>
+              seg.type === 'hashtag' && seg.tag ? (
+                <Text
+                  key={idx}
+                  style={styles.hashtag}
+                  onPress={() => {
+                    if (onPressHashtag) {
+                      onPressHashtag(seg.tag!);
+                    } else {
+                      router.push({ pathname: '/(tabs)/feed', params: { hashtag: seg.tag! } });
+                    }
+                  }}>
+                  {seg.value}
+                </Text>
+              ) : (
+                seg.value
+              ),
+            )}
+          </Text>
         </Pressable>
       ) : null}
 
@@ -476,6 +560,7 @@ const styles = StyleSheet.create({
   inPack: { fontFamily: AppFonts.body, fontSize: 12, color: palette.faded },
   packName: { fontFamily: AppFonts.bodySemi, color: palette.forest },
   meta: { fontFamily: AppFonts.body, fontSize: 12, color: palette.faded, marginTop: 2 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   menuBtn: { padding: 6 },
   menu: {
     position: 'absolute',
@@ -522,6 +607,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 22,
     color: '#163328',
+  },
+  hashtag: {
+    fontFamily: AppFonts.bodySemi,
+    color: palette.amber,
   },
   comments: {
     paddingHorizontal: 16,

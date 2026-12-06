@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,7 +11,9 @@ import { AppFonts, palette, TapTarget } from '@/constants/theme';
 import { useAuthStore } from '@/store/useAuthStore';
 
 export default function ProfileScreen() {
+  const router = useRouter();
   const activePet = useAuthStore((s) => s.activePet);
+  const user = useAuthStore((s) => s.user);
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
@@ -32,6 +35,14 @@ export default function ProfileScreen() {
         <View style={styles.empty}>
           <Text style={styles.emptyTitle}>No Paw Print yet</Text>
           <Text style={styles.emptyBody}>Finish onboarding to see your profile here.</Text>
+          {user ? (
+            <Pressable
+              onPress={() => router.push('/saved')}
+              style={[styles.savedBtn, { minHeight: TapTarget }]}>
+              <Ionicons name="bookmark-outline" size={18} color={palette.amber} />
+              <Text style={styles.savedBtnLabel}>View Saved Barks</Text>
+            </Pressable>
+          ) : null}
         </View>
       ) : (
         <PetProfileView petId={activePet.id} />
@@ -59,4 +70,17 @@ const styles = StyleSheet.create({
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 8 },
   emptyTitle: { fontFamily: AppFonts.heading, fontSize: 20, color: '#011E14' },
   emptyBody: { fontFamily: AppFonts.body, fontSize: 14, color: palette.muted, textAlign: 'center' },
+  savedBtn: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: palette.cardLine,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 999,
+  },
+  savedBtnLabel: { fontFamily: AppFonts.bodySemi, fontSize: 13, color: '#163328' },
 });

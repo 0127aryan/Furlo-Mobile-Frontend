@@ -21,7 +21,7 @@ import { ReportPostModal } from '@/components/feed/ReportPostModal';
 import { QuestionListSkeleton } from '@/components/skeletons';
 import { AskQuestionBottomSheet } from '@/components/qa/AskQuestionBottomSheet';
 import { AppFonts, palette, TapTarget } from '@/constants/theme';
-import { appendUniqueById, PAGE_SIZE } from '@/lib/pagination';
+import { appendUniqueById, dedupeById, PAGE_SIZE, prependUniqueById } from '@/lib/pagination';
 import { petHref } from '@/lib/petHref';
 import { applyPetBadgeToPosts, subscribePetBadges } from '@/lib/subscribePetBadges';
 import { applyFeedCounts, applyPostRowCounts, subscribeYardFeed } from '@/lib/subscribeYardFeed';
@@ -55,8 +55,10 @@ export default function QAHubScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const pageRef = useRef(1);
+  const loadingRef = useRef(true);
   const loadingMoreRef = useRef(false);
   const hasMoreRef = useRef(true);
+  const requestSeqRef = useRef(0);
   const [askOpen, setAskOpen] = useState(false);
   const [reportingPostId, setReportingPostId] = useState<string | null>(null);
 
@@ -65,9 +67,13 @@ export default function QAHubScreen() {
 
   const loadQuestions = useCallback(
     async (reset = false) => {
-      if (!reset && (loadingMoreRef.current || !hasMoreRef.current)) return;
-      if (reset) setLoading(true);
-      else {
+      if (!reset && (loadingRef.current || loadingMoreRef.current || !hasMoreRef.current)) return;
+      const seq = reset ? ++requestSeqRef.current : requestSeqRef.current;
+      if (reset) {
+        loadingRef.current = true;
+        loadingMoreRef.current = false;
+        setLoading(true);
+      } else {
         loadingMoreRef.current = true;
         setLoadingMore(true);
       }
@@ -80,15 +86,21 @@ export default function QAHubScreen() {
           page: nextPage,
           limit: PAGE_SIZE,
         });
-        setQuestions((prev) => (reset ? data.questions : appendUniqueById(prev, data.questions)));
+        if (seq !== requestSeqRef.current) return;
+        setQuestions((prev) => (reset ? dedupeById(data.questions) : appendUniqueById(prev, data.questions)));
         pageRef.current = nextPage;
         hasMoreRef.current = data.hasMore;
       } catch {
-        if (reset) setQuestions([]);
+        if (seq === requestSeqRef.current && reset) setQuestions([]);
       } finally {
-        if (reset) setLoading(false);
-        loadingMoreRef.current = false;
-        setLoadingMore(false);
+        if (seq === requestSeqRef.current) {
+          if (reset) {
+            loadingRef.current = false;
+            setLoading(false);
+          }
+          loadingMoreRef.current = false;
+          setLoadingMore(false);
+        }
       }
     },
     [activeCategory, activeFilter, activePet?.id]
@@ -97,8 +109,8 @@ export default function QAHubScreen() {
   const loadSidebars = useCallback(async () => {
     try {
       const [trendData, helperData] = await Promise.all([getQATrending(5), getQATopHelpers(5)]);
-      setTrending(trendData);
-      setHelpers(helperData);
+      setTrending(dedupeById(trendData));
+      setHelpers(dedupeById(helperData));
     } catch {
       setTrending([]);
       setHelpers([]);
@@ -170,7 +182,7 @@ export default function QAHubScreen() {
   }, []);
 
   const patchQuestion = useCallback(
-    (postId: string, patch: Partial<Pick<Post, 'like_count' | 'comment_count' | 'hasLiked'>>) => {
+    (postId: string, patch: Partial<Pick<Post, 'like_count' | 'comment_count' | 'hasLiked' | 'hasSaved'>>) => {
       setQuestions((prev) => prev.map((q) => (q.id === postId ? { ...q, ...patch } : q)));
       setTrending((prev) =>
         prev.map((item) =>
@@ -200,9 +212,14 @@ export default function QAHubScreen() {
         data={loading ? [] : questions}
         keyExtractor={(q) => q.id}
         contentContainerStyle={styles.scroll}
+        initialNumToRender={5}
+        maxToRenderPerBatch={5}
+        windowSize={7}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={palette.amber} />}
         onEndReached={() => {
-          void loadQuestions(false);
+          if (!loading && questions.length > 0) {
+            void loadQuestions(false);
+          }
         }}
         onEndReachedThreshold={0.4}
         ListHeaderComponent={
@@ -348,9 +365,10 @@ export default function QAHubScreen() {
       <AskQuestionBottomSheet
         visible={askOpen}
         onClose={() => setAskOpen(false)}
-        onSuccess={(_post) => {
-          loadQuestions(false);
-          loadSidebars();
+        onSuccess={(post) => {
+          setQuestions((prev) => prependUniqueById(prev, post as QuestionPost));
+          void loadQuestions(true);
+          void loadSidebars();
         }}
       />
 

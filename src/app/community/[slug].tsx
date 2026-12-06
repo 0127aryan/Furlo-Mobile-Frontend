@@ -26,7 +26,7 @@ import { PackTitleWithBadges } from '@/components/packs/PackTitleWithBadges';
 import { AppFonts, palette, TapTarget } from '@/constants/theme';
 import { DEFAULT_PACK_RULES, isPackJoined } from '@/lib/communityStatus';
 import { usePostVerb } from '@/hooks/usePostVerb';
-import { appendUniqueById, PAGE_SIZE } from '@/lib/pagination';
+import { appendUniqueById, dedupeById, PAGE_SIZE, prependUniqueById } from '@/lib/pagination';
 import { applyPetBadgeToPosts, subscribePetBadges } from '@/lib/subscribePetBadges';
 import { applyPackStatusToItem, subscribePackStatus } from '@/lib/subscribePackStatus';
 import { applyFeedCounts, applyPostRowCounts, subscribeYardFeed } from '@/lib/subscribeYardFeed';
@@ -75,9 +75,17 @@ export default function CommunityHubScreen() {
 
   const load = useCallback(async () => {
     if (!slug) return;
-    const detail = await getCommunity(slug, activePet?.id);
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(slug));
+    const parallelFeedPromise = isUuid
+      ? getFeed(activePet?.id, String(slug), { page: 1, limit: PAGE_SIZE }).catch(() => null)
+      : Promise.resolve(null);
+
+    const [detail, preloadedFeed] = await Promise.all([
+      getCommunity(slug, activePet?.id),
+      parallelFeedPromise,
+    ]);
     setHub(detail);
-    const previewMembers = detail.members || [];
+    const previewMembers = dedupeById(detail.members || []);
     setMembers(previewMembers);
     const totalMembers = detail.memberCount ?? detail.community?.member_count ?? previewMembers.length;
     setMemberTotal(totalMembers);
@@ -85,8 +93,10 @@ export default function CommunityHubScreen() {
     memberHasMoreRef.current = previewMembers.length < totalMembers;
     setMemberHasMore(memberHasMoreRef.current);
     try {
-      const feed = await getFeed(activePet?.id, detail.community.id, { page: 1, limit: PAGE_SIZE });
-      setPosts(feed.posts);
+      const feed =
+        preloadedFeed ??
+        (await getFeed(activePet?.id, detail.community.id, { page: 1, limit: PAGE_SIZE }));
+      setPosts(dedupeById(feed.posts));
       setPostTotal(feed.totalCount);
       postPageRef.current = 1;
       postHasMoreRef.current = feed.hasMore;
@@ -321,9 +331,13 @@ export default function CommunityHubScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={palette.amber} />}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
+        initialNumToRender={5}
+        maxToRenderPerBatch={5}
+        windowSize={7}
         onEndReached={() => {
-          if (tab === 'feed') void loadMorePosts();
-          if (tab === 'members') void loadMoreMembers();
+          if (loading) return;
+          if (tab === 'feed' && posts.length > 0) void loadMorePosts();
+          if (tab === 'members' && members.length > 0) void loadMoreMembers();
         }}
         onEndReachedThreshold={0.4}
         ItemSeparatorComponent={tab === 'feed' ? () => <View style={{ height: 16 }} /> : null}
@@ -513,7 +527,7 @@ export default function CommunityHubScreen() {
             lockedCommunityId={community.id}
             onCancel={() => setComposerOpen(false)}
             onSuccess={(post) => {
-              setPosts((prev) => [post, ...prev]);
+              setPosts((prev) => prependUniqueById(prev, post));
               setComposerOpen(false);
             }}
           />

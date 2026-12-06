@@ -24,7 +24,7 @@ import { CreatePackBottomSheet } from '@/components/packs/CreatePackBottomSheet'
 import { PackTitleWithBadges } from '@/components/packs/PackTitleWithBadges';
 import { AppFonts, palette, TapTarget } from '@/constants/theme';
 import { isPackJoined } from '@/lib/communityStatus';
-import { appendUniqueById, PAGE_SIZE } from '@/lib/pagination';
+import { appendUniqueById, dedupeById, PAGE_SIZE } from '@/lib/pagination';
 import { applyPackStatusToList, subscribePackStatus } from '@/lib/subscribePackStatus';
 import { getSupabase } from '@/lib/supabase';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -57,14 +57,20 @@ export default function PacksScreen() {
   const [createOpen, setCreateOpen] = useState(false);
   const [joiningId, setJoiningId] = useState<string | null>(null);
   const pageRef = useRef(1);
+  const loadingRef = useRef(false);
   const loadingMoreRef = useRef(false);
   const hasMoreRef = useRef(true);
+  const requestSeqRef = useRef(0);
 
   const load = useCallback(
     async (silent = false, reset = true) => {
-      if (!reset && (loadingMoreRef.current || !hasMoreRef.current)) return;
-      if (!silent && reset) setLoading(true);
-      if (!reset) {
+      if (!reset && (loadingRef.current || loadingMoreRef.current || !hasMoreRef.current)) return;
+      const seq = reset ? ++requestSeqRef.current : requestSeqRef.current;
+      if (reset) {
+        loadingRef.current = true;
+        loadingMoreRef.current = false;
+        if (!silent) setLoading(true);
+      } else {
         loadingMoreRef.current = true;
         setLoadingMore(true);
       }
@@ -81,22 +87,29 @@ export default function PacksScreen() {
           reset ? getCommunityCategories().catch(() => [ALL_PACKS]) : Promise.resolve(null),
           reset && activePet?.id ? getMyCommunities(activePet.id).catch(() => []) : Promise.resolve(null),
         ]);
-        const nextPacks = listRes.communities ?? [];
+        if (seq !== requestSeqRef.current) return;
+        const nextPacks = dedupeById(listRes.communities ?? []);
         setPacks((prev) => (reset ? nextPacks : appendUniqueById(prev, nextPacks)));
         pageRef.current = nextPage;
         hasMoreRef.current = listRes.hasMore;
         setHasMore(listRes.hasMore);
         if (reset && nextCategories) {
-          setCategories(nextCategories.length > 0 ? nextCategories : [ALL_PACKS]);
-          setCategory((current) => (nextCategories.includes(current) ? current : ALL_PACKS));
+          const uniqueCats = Array.from(new Set(nextCategories));
+          setCategories(uniqueCats.length > 0 ? uniqueCats : [ALL_PACKS]);
+          setCategory((current) => (uniqueCats.includes(current) ? current : ALL_PACKS));
         }
-        if (reset && myPacks) setMine(Array.isArray(myPacks) ? myPacks : []);
+        if (reset && myPacks) setMine(Array.isArray(myPacks) ? dedupeById(myPacks) : []);
       } catch {
-        if (!silent && reset) setPacks([]);
+        if (seq === requestSeqRef.current && !silent && reset) setPacks([]);
       } finally {
-        if (!silent && reset) setLoading(false);
-        loadingMoreRef.current = false;
-        setLoadingMore(false);
+        if (seq === requestSeqRef.current) {
+          if (reset) {
+            loadingRef.current = false;
+            if (!silent) setLoading(false);
+          }
+          loadingMoreRef.current = false;
+          setLoadingMore(false);
+        }
       }
     },
     [query, category, activePet?.id],
@@ -169,7 +182,7 @@ export default function PacksScreen() {
       );
       if (activePet.id) {
         const myPacks = await getMyCommunities(activePet.id).catch(() => mine);
-        setMine(myPacks);
+        setMine(dedupeById(myPacks));
       }
     } catch (err) {
       setPacks((list) =>
@@ -296,9 +309,14 @@ export default function PacksScreen() {
           data={remainingPacks}
           keyExtractor={(pack) => pack.id}
           contentContainerStyle={styles.list}
+          initialNumToRender={5}
+          maxToRenderPerBatch={5}
+          windowSize={7}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={palette.amber} />}
           onEndReached={() => {
-            void load(true, false);
+            if (!loading && remainingPacks.length > 0) {
+              void load(true, false);
+            }
           }}
           onEndReachedThreshold={0.4}
           ListHeaderComponent={

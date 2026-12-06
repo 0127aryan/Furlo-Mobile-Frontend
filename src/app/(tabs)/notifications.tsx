@@ -31,7 +31,7 @@ import {
   saveNotificationDevicePrefs,
 } from '@/lib/notificationDevicePrefs';
 import { requestPushPermission, shouldShowPushPermissionSheet } from '@/lib/pushNotifications';
-import { appendUniqueById, PAGE_SIZE } from '@/lib/pagination';
+import { appendUniqueById, dedupeById, PAGE_SIZE, prependUniqueById } from '@/lib/pagination';
 import { notificationMatchesFilter } from '@/lib/notificationFilters';
 import { subscribeNotifications } from '@/lib/subscribeNotifications';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -59,44 +59,63 @@ export default function NotificationsScreen() {
   const filterRef = useRef(filter);
   filterRef.current = filter;
   const pageRef = useRef(1);
+  const loadingRef = useRef(false);
   const loadingMoreRef = useRef(false);
   const hasMoreRef = useRef(true);
+  const requestSeqRef = useRef(0);
+  const didInitialLoadRef = useRef(false);
 
   const load = useCallback(async (silent = false, reset = true) => {
-    if (!reset && (loadingMoreRef.current || !hasMoreRef.current)) return;
-    if (!silent && reset) setLoading(true);
-    if (!reset) {
+    if (!reset && (loadingRef.current || loadingMoreRef.current || !hasMoreRef.current)) return;
+    const seq = reset ? ++requestSeqRef.current : requestSeqRef.current;
+    if (reset) {
+      loadingRef.current = true;
+      loadingMoreRef.current = false;
+      if (!silent) setLoading(true);
+    } else {
       loadingMoreRef.current = true;
       setLoadingMore(true);
     }
     const nextPage = reset ? 1 : pageRef.current + 1;
     try {
       const res = await getNotifications(filter, nextPage, PAGE_SIZE);
-      setNotifications((prev) => (reset ? res.notifications || [] : appendUniqueById(prev, res.notifications || [])));
+      if (seq !== requestSeqRef.current) return;
+      const incoming = res.notifications || [];
+      setNotifications((prev) => (reset ? dedupeById(incoming) : appendUniqueById(prev, incoming)));
       setUnreadCount(res.unreadCount || 0);
       pageRef.current = nextPage;
       hasMoreRef.current = (res.page * res.limit) < (res.totalCount || 0);
       setLoadError(null);
     } catch {
-      if (!silent && reset) {
+      if (seq === requestSeqRef.current && !silent && reset) {
         setNotifications([]);
         setUnreadCount(0);
         setLoadError('Could not load notifications. Pull to refresh or try again.');
       }
     } finally {
-      if (!silent && reset) setLoading(false);
-      loadingMoreRef.current = false;
-      setLoadingMore(false);
+      if (seq === requestSeqRef.current) {
+        if (reset) {
+          loadingRef.current = false;
+          if (!silent) setLoading(false);
+        }
+        loadingMoreRef.current = false;
+        setLoadingMore(false);
+      }
     }
   }, [filter]);
 
   useEffect(() => {
-    load();
+    didInitialLoadRef.current = true;
+    void load();
   }, [load]);
 
   useFocusEffect(
     useCallback(() => {
-      void load(true, pageRef.current === 1);
+      if (didInitialLoadRef.current) {
+        didInitialLoadRef.current = false;
+      } else if (pageRef.current === 1) {
+        void load(true, true);
+      }
       const poll = setInterval(() => {
         if (pageRef.current === 1) void load(true, true);
       }, 12000);
@@ -114,7 +133,7 @@ export default function NotificationsScreen() {
     return subscribeNotifications(user.id, (item) => {
       setUnreadCount((c) => c + 1);
       if (!notificationMatchesFilter(item, filterRef.current)) return;
-      setNotifications((prev) => (prev.some((n) => n.id === item.id) ? prev : [item, ...prev]));
+      setNotifications((prev) => prependUniqueById(prev, item));
     });
   }, [user?.id]);
 

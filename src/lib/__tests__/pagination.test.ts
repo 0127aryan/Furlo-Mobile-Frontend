@@ -1,13 +1,28 @@
 import {
   appendUniqueById,
+  dedupeById,
+  prependUniqueById,
   paginationFrom,
   pageCount,
   PAGE_SIZE,
 } from '../pagination';
 
+describe('dedupeById', () => {
+  it('removes duplicate ids while preserving first occurrence order', () => {
+    expect(dedupeById([{ id: 'a' }, { id: 'b' }, { id: 'a' }])).toEqual([
+      { id: 'a' },
+      { id: 'b' },
+    ]);
+  });
+
+  it('filters out items missing id', () => {
+    expect(dedupeById([{ id: '' }, { id: 'x' }, null as any])).toEqual([{ id: 'x' }]);
+  });
+});
+
 describe('appendUniqueById', () => {
-  it('appends to empty array', () => {
-    expect(appendUniqueById([], [{ id: 'a' }])).toEqual([{ id: 'a' }]);
+  it('appends to empty array and deduplicates incoming items', () => {
+    expect(appendUniqueById([], [{ id: 'a' }, { id: 'a' }])).toEqual([{ id: 'a' }]);
   });
 
   it('appends unique items', () => {
@@ -35,6 +50,19 @@ describe('appendUniqueById', () => {
     const result = appendUniqueById([{ id: 'a' }], [{ id: undefined as any }]);
     expect(result).toHaveLength(1);
     expect(result).toEqual([{ id: 'a' }]);
+  });
+});
+
+describe('prependUniqueById', () => {
+  it('prepends unique item to the front', () => {
+    expect(prependUniqueById([{ id: 'b' }], { id: 'a' })).toEqual([{ id: 'a' }, { id: 'b' }]);
+  });
+
+  it('does not duplicate an existing item', () => {
+    expect(prependUniqueById([{ id: 'a' }, { id: 'b' }], { id: 'b' })).toEqual([
+      { id: 'a' },
+      { id: 'b' },
+    ]);
   });
 });
 

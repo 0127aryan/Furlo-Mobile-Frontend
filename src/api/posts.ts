@@ -15,12 +15,13 @@ export type FeedPage = PaginationMeta & { posts: Post[] };
 export async function getFeed(
   petId?: string,
   communityId?: string,
-  options?: PageParams & { authorPetId?: string },
+  options?: PageParams & { authorPetId?: string; hashtag?: string },
 ): Promise<FeedPage> {
   const search = new URLSearchParams();
   if (petId) search.set('petId', petId);
   if (communityId) search.set('communityId', communityId);
   if (options?.authorPetId) search.set('authorPetId', options.authorPetId);
+  if (options?.hashtag) search.set('hashtag', options.hashtag);
   search.set('page', String(options?.page ?? 1));
   search.set('limit', String(options?.limit ?? PAGE_SIZE));
   const data = await apiFetch<FeedPage>(`/posts/feed?${search.toString()}`);
@@ -44,6 +45,33 @@ export function likePost(postId: string, petId: string) {
     method: 'POST',
     json: { petId },
   });
+}
+
+export function savePost(postId: string) {
+  return apiFetch<{ hasSaved: boolean }>(`/posts/${postId}/save`, {
+    method: 'POST',
+  });
+}
+
+export function unsavePost(postId: string) {
+  return apiFetch<{ hasSaved: boolean }>(`/posts/${postId}/save`, {
+    method: 'DELETE',
+  });
+}
+
+export async function getSavedPosts(
+  petId?: string,
+  options?: PageParams,
+): Promise<FeedPage> {
+  const search = new URLSearchParams();
+  if (petId) search.set('petId', petId);
+  search.set('page', String(options?.page ?? 1));
+  search.set('limit', String(options?.limit ?? PAGE_SIZE));
+  const data = await apiFetch<FeedPage>(`/posts/saved?${search.toString()}`);
+  return {
+    posts: data.posts ?? [],
+    ...paginationFrom(data),
+  };
 }
 
 export async function getComments(postId: string) {

@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useColorScheme, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { restoreSession } from '@/api/auth';
+import { hydrateCachedSession, restoreSession } from '@/api/auth';
 import { AnnouncementBanner } from '@/components/AnnouncementBanner';
 import { FurloLoadingScreen } from '@/components/FurloLoadingScreen';
 import { PushNotificationBootstrap } from '@/components/PushNotificationBootstrap';
@@ -18,7 +18,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 
 SplashScreen.preventAutoHideAsync();
 
-const SPLASH_MIN_MS = 2000;
+const SPLASH_MIN_MS = 350;
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
@@ -42,13 +42,19 @@ export default function RootLayout() {
     const timer = setTimeout(() => setMinTimeDone(true), SPLASH_MIN_MS);
 
     let cancelled = false;
-    restoreSession()
-      .catch(() => null)
-      .finally(() => {
-        if (cancelled) return;
+    void (async () => {
+      const cached = await hydrateCachedSession().catch(() => null);
+      if (cached && !cancelled) {
         useAuthStore.getState().setHydrated(true);
         setSessionReady(true);
-      });
+      }
+
+      await restoreSession().catch(() => null);
+      if (!cancelled) {
+        useAuthStore.getState().setHydrated(true);
+        setSessionReady(true);
+      }
+    })();
 
     return () => {
       cancelled = true;
@@ -92,6 +98,7 @@ export default function RootLayout() {
           <Stack.Screen name="pet/[id]" />
           <Stack.Screen name="community/[slug]" />
           <Stack.Screen name="qa" />
+          <Stack.Screen name="saved" />
           <Stack.Screen name="about" />
           <Stack.Screen name="privacy" />
           <Stack.Screen name="terms" />

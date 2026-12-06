@@ -24,14 +24,18 @@ import {
   likePost,
   markQuestionSolved,
   markQuestionUnsolved,
+  savePost,
   unacceptAnswer,
+  unsavePost,
 } from '@/api/posts';
+import { parseCaptionSegments } from '@/lib/hashtags';
 import { ScreenBackButton } from '@/components/common/ScreenBackButton';
 import { QuestionDetailSkeleton } from '@/components/skeletons';
 import { AcceptedBestAnswerCard } from '@/components/qa/AcceptedBestAnswerCard';
 import { AnswerListItem } from '@/components/qa/AnswerListItem';
 import { AppFonts, palette, TapTarget } from '@/constants/theme';
 import { formatRelativeTime } from '@/lib/formatTime';
+import { appendUniqueById, dedupeById } from '@/lib/pagination';
 import { applyFeedCounts, applyPostRowCounts, subscribeYardFeed } from '@/lib/subscribeYardFeed';
 import { useAuthStore } from '@/store/useAuthStore';
 import type { AcceptedAnswer, CommentItem, QuestionDetail } from '@/types/api';
@@ -43,6 +47,7 @@ export default function QuestionDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const activePet = useAuthStore((s) => s.activePet);
+  const user = useAuthStore((s) => s.user);
 
   const [question, setQuestion] = useState<QuestionDetail | null>(null);
   const [comments, setComments] = useState<CommentItem[]>([]);
@@ -68,7 +73,7 @@ export default function QuestionDetailScreen() {
         getComments(id),
       ]);
       setQuestion(post);
-      setComments(commentList);
+      setComments(dedupeById(commentList));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load question');
     } finally {
@@ -129,6 +134,25 @@ export default function QuestionDetailScreen() {
     }
   }
 
+  async function handleToggleSave() {
+    if (!question) return;
+    if (!user?.id && !activePet?.id) {
+      Alert.alert('Save Question', 'Please sign in to save barks.');
+      return;
+    }
+    const prevSaved = !!question.hasSaved;
+    const nextSaved = !prevSaved;
+    setQuestion((prev) => (prev ? { ...prev, hasSaved: nextSaved } : prev));
+    try {
+      const data = nextSaved ? await savePost(question.id) : await unsavePost(question.id);
+      const resolved = typeof data?.hasSaved === 'boolean' ? data.hasSaved : nextSaved;
+      setQuestion((prev) => (prev ? { ...prev, hasSaved: resolved } : prev));
+    } catch (err) {
+      setQuestion((prev) => (prev ? { ...prev, hasSaved: prevSaved } : prev));
+      Alert.alert('Save Question', err instanceof Error ? err.message : 'Could not update saved bark.');
+    }
+  }
+
   const isQuestionOwner = Boolean(
     activePet?.id && question?.pets?.id && activePet.id === question.pets.id
   );
@@ -144,7 +168,7 @@ export default function QuestionDetailScreen() {
     try {
       const res = await createComment(id, activePet.id, answerInput.trim());
       if (res.comment) {
-        setComments((prev) => [...prev, res.comment]);
+        setComments((prev) => appendUniqueById(prev, [res.comment]));
         setQuestion((prev) =>
           prev ? { ...prev, comment_count: res.commentCount ?? prev.comment_count + 1 } : prev
         );
@@ -370,23 +394,52 @@ export default function QuestionDetailScreen() {
                     </Text>
                   </View>
                 </View>
-                {question.is_solved ? (
-                  <View style={styles.solvedPill}>
-                    <Ionicons name="checkmark-circle" size={14} color="#166534" />
-                    <Text style={styles.solvedText}>Solved</Text>
-                  </View>
-                ) : (
-                  <View style={styles.questionPill}>
-                    <Text style={styles.questionPillText}>Question ?</Text>
-                  </View>
-                )}
+                <View style={styles.headerRight}>
+                  <Pressable
+                    onPress={handleToggleSave}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={question.hasSaved ? 'Remove from saved barks' : 'Save question'}
+                    style={styles.saveBtn}>
+                    <Ionicons
+                      name={question.hasSaved ? 'bookmark' : 'bookmark-outline'}
+                      size={20}
+                      color={question.hasSaved ? palette.amber : palette.faded}
+                    />
+                  </Pressable>
+                  {question.is_solved ? (
+                    <View style={styles.solvedPill}>
+                      <Ionicons name="checkmark-circle" size={14} color="#166534" />
+                      <Text style={styles.solvedText}>Solved</Text>
+                    </View>
+                  ) : (
+                    <View style={styles.questionPill}>
+                      <Text style={styles.questionPillText}>Question ?</Text>
+                    </View>
+                  )}
+                </View>
               </View>
 
-              <Text style={styles.caption}>{question.caption}</Text>
+              <Text style={styles.caption}>
+                {parseCaptionSegments(question.caption).map((seg, idx) =>
+                  seg.type === 'hashtag' && seg.tag ? (
+                    <Text
+                      key={idx}
+                      style={styles.hashtag}
+                      onPress={() =>
+                        router.push({ pathname: '/(tabs)/feed', params: { hashtag: seg.tag! } })
+                      }>
+                      {seg.value}
+                    </Text>
+                  ) : (
+                    seg.value
+                  ),
+                )}
+              </Text>
 
               {question.media && question.media.length > 0 ? (
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.mediaRow}>
-                  {question.media.map((img) => (
+                  {dedupeById(question.media).map((img) => (
                     <Image key={img.id} source={{ uri: img.media_url }} style={styles.mediaImg} />
                   ))}
                 </ScrollView>
@@ -571,6 +624,8 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   questionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  saveBtn: { padding: 4 },
   authorRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
   avatar: { width: 44, height: 44, borderRadius: 22 },
   avatarEmpty: {
@@ -610,6 +665,9 @@ const styles = StyleSheet.create({
     fontSize: 20,
     color: '#011E14',
     lineHeight: 28,
+  },
+  hashtag: {
+    color: palette.amber,
   },
   mediaRow: { gap: 10 },
   mediaImg: { width: 200, height: 160, borderRadius: 16, borderWidth: 1, borderColor: palette.cardLine },

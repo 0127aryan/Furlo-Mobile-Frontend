@@ -131,6 +131,7 @@ export interface Post {
   like_count: number;
   comment_count: number;
   hasLiked?: boolean;
+  hasSaved?: boolean;
   created_at: string;
   pets?: PetAuthor;
   communities?: {

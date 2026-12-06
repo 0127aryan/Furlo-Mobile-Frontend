@@ -1,5 +1,5 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { getNotifications } from '@/api/notifications';
 import { subscribeNotifications } from '@/lib/subscribeNotifications';
@@ -8,6 +8,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 export function useUnreadNotificationCount() {
   const userId = useAuthStore((s) => s.user?.id);
   const [count, setCount] = useState(0);
+  const didInitialFetchRef = useRef(false);
 
   const refresh = useCallback(async () => {
     if (!userId) {
@@ -23,7 +24,8 @@ export function useUnreadNotificationCount() {
   }, [userId]);
 
   useEffect(() => {
-    refresh();
+    didInitialFetchRef.current = true;
+    void refresh();
     if (!userId) return;
 
     const unsubscribe = subscribeNotifications(userId, (item) => {
@@ -39,7 +41,11 @@ export function useUnreadNotificationCount() {
 
   useFocusEffect(
     useCallback(() => {
-      refresh();
+      if (didInitialFetchRef.current) {
+        didInitialFetchRef.current = false;
+        return;
+      }
+      void refresh();
     }, [refresh])
   );
 

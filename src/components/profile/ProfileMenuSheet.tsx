@@ -113,6 +113,20 @@ export function ProfileMenuSheet({ visible, onClose }: Props) {
                 <Ionicons name="chevron-forward" size={18} color={palette.faded} />
               </Pressable>
             ) : null}
+            {user ? (
+              <Pressable
+                onPress={() => {
+                  onClose();
+                  router.push('/saved');
+                }}
+                style={({ pressed }) => [styles.linkRow, pressed && styles.linkRowPressed]}>
+                <View style={styles.opsRow}>
+                  <Ionicons name="bookmark-outline" size={18} color={palette.amber} />
+                  <Text style={styles.linkLabel}>Saved Barks</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={palette.faded} />
+              </Pressable>
+            ) : null}
             {LINKS.map((link) => (
               <Pressable
                 key={link.href}

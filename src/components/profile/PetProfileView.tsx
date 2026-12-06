@@ -15,11 +15,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { followPet, getCommunities, getFollowingPets, getPackMembers, getPetProfile } from '@/api/auth';
-import { getFeed } from '@/api/posts';
+import { getFeed, getSavedPosts } from '@/api/posts';
 import { CreatePostForm } from '@/components/feed/CreatePostForm';
 import { PostCard } from '@/components/feed/PostCard';
 import { ReportPostModal } from '@/components/feed/ReportPostModal';
-import { ProfileSkeleton } from '@/components/skeletons';
+import { ListRowsSkeleton, ProfileSkeleton } from '@/components/skeletons';
 import { EditPetProfileModal } from '@/components/profile/EditPetProfileModal';
 import { PackMembersModal } from '@/components/profile/PackMembersModal';
 import { PetStatusBadges } from '@/components/profile/PetStatusBadges';
@@ -32,14 +32,14 @@ import {
   subscribePetBadges,
 } from '@/lib/subscribePetBadges';
 import { applyFeedCounts, applyPostRowCounts, subscribeYardFeed } from '@/lib/subscribeYardFeed';
-import { appendUniqueById, PAGE_SIZE } from '@/lib/pagination';
+import { appendUniqueById, dedupeById, PAGE_SIZE, prependUniqueById } from '@/lib/pagination';
 import { formatPetDateOfBirth } from '@/lib/formatPetDateOfBirth';
 import { getPetSpecies, getPostVerb, getPostVerbPlural } from '@/lib/petVerbMap';
 import { useAuthStore } from '@/store/useAuthStore';
 import { usePetSocialStore } from '@/store/usePetSocialStore';
 import type { Community, PackMember, Pet, PetProfileStats, Post } from '@/types/api';
 
-type TabId = 'barks' | 'treats' | 'info';
+type TabId = 'barks' | 'treats' | 'saved' | 'info';
 
 type Props = {
   petId: string;
@@ -82,6 +82,17 @@ export function PetProfileView({ petId }: Props) {
   const loadingMoreRef = useRef(false);
   const hasMoreRef = useRef(true);
 
+  const [savedPosts, setSavedPosts] = useState<Post[]>([]);
+  const [savedLoading, setSavedLoading] = useState(false);
+  const [savedLoadingMore, setSavedLoadingMore] = useState(false);
+  const [hasMoreSavedPosts, setHasMoreSavedPosts] = useState(false);
+  const savedPageRef = useRef(1);
+  const savedLoadingMoreRef = useRef(false);
+  const savedHasMoreRef = useRef(false);
+  const savedLoadedRef = useRef(false);
+  const didInitialLoadRef = useRef(false);
+  const communitiesLoadedRef = useRef(false);
+
   const isOwner = Boolean(
     (activePet?.id && pet?.id && activePet.id === pet.id) ||
       (user?.id && pet?.owner_id && user.id === pet.owner_id) ||
@@ -98,19 +109,38 @@ export function PetProfileView({ petId }: Props) {
       setError(null);
     }
     try {
-      const data = await getPetProfile(petId, activePet?.id);
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(petId);
+      const parallelFeedPromise = isUuid
+        ? getFeed(activePet?.id, undefined, {
+            authorPetId: petId,
+            page: 1,
+            limit: PAGE_SIZE,
+          }).catch(() => null)
+        : Promise.resolve(null);
+
+      const [data, preloadedFeed] = await Promise.all([
+        getPetProfile(petId, activePet?.id),
+        parallelFeedPromise,
+      ]);
       setPet(data.pet);
-      const feed = await getFeed(activePet?.id, undefined, {
-        authorPetId: data.pet.id,
-        page: 1,
-        limit: PAGE_SIZE,
-      }).catch(() => ({ posts: data.posts || [], hasMore: false, totalCount: data.posts?.length || 0 }));
-      setPosts(feed.posts);
+      const feed =
+        preloadedFeed ??
+        (await getFeed(activePet?.id, undefined, {
+          authorPetId: data.pet.id,
+          page: 1,
+          limit: PAGE_SIZE,
+        }).catch(() => ({
+          posts: data.posts || [],
+          hasMore: false,
+          totalCount: data.posts?.length || 0,
+        })));
+      const uniquePosts = dedupeById(feed.posts);
+      setPosts(uniquePosts);
       pageRef.current = 1;
       hasMoreRef.current = feed.hasMore;
       setHasMorePosts(feed.hasMore);
       const nextStats = {
-        barksCount: data.stats?.barksCount ?? feed.totalCount ?? feed.posts.length,
+        barksCount: data.stats?.barksCount ?? feed.totalCount ?? uniquePosts.length,
         packMembersCount: data.stats?.packMembersCount ?? 0,
         followingCount: data.stats?.followingCount ?? 0,
         treatsCount: data.stats?.treatsCount ?? 0,
@@ -163,26 +193,81 @@ export function PetProfileView({ petId }: Props) {
     }
   }, [activePet?.id, pet?.id]);
 
+  const loadSaved = useCallback(
+    async (silent = false) => {
+      if (!silent) setSavedLoading(true);
+      try {
+        const saved = await getSavedPosts(activePet?.id, { page: 1, limit: PAGE_SIZE });
+        setSavedPosts(dedupeById(saved.posts));
+        savedPageRef.current = 1;
+        savedHasMoreRef.current = saved.hasMore;
+        setHasMoreSavedPosts(saved.hasMore);
+        savedLoadedRef.current = true;
+      } catch {
+        if (!silent) setSavedPosts([]);
+      } finally {
+        if (!silent) setSavedLoading(false);
+      }
+    },
+    [activePet?.id],
+  );
+
+  const loadMoreSavedPosts = useCallback(async () => {
+    if (savedLoadingMoreRef.current || !savedHasMoreRef.current) return;
+    savedLoadingMoreRef.current = true;
+    setSavedLoadingMore(true);
+    const nextPage = savedPageRef.current + 1;
+    try {
+      const saved = await getSavedPosts(activePet?.id, { page: nextPage, limit: PAGE_SIZE });
+      setSavedPosts((prev) => appendUniqueById(prev, saved.posts));
+      savedPageRef.current = nextPage;
+      savedHasMoreRef.current = saved.hasMore;
+      setHasMoreSavedPosts(saved.hasMore);
+    } finally {
+      savedLoadingMoreRef.current = false;
+      setSavedLoadingMore(false);
+    }
+  }, [activePet?.id]);
+
   useEffect(() => {
+    savedLoadedRef.current = false;
+  }, [petId, activePet?.id]);
+
+  useEffect(() => {
+    if (!isOwner && tab === 'saved') {
+      setTab('barks');
+      return;
+    }
+    if (isOwner && tab === 'saved' && !savedLoadedRef.current) {
+      void loadSaved(false);
+    }
+  }, [isOwner, tab, loadSaved]);
+
+  useEffect(() => {
+    didInitialLoadRef.current = true;
     startFollowRealtime();
-    load();
+    void load();
   }, [load]);
 
   useEffect(() => {
     const unsubFeed = subscribeYardFeed({
       onCounts: (payload) => {
         setPosts((prev) => applyFeedCounts(prev, payload, petIdRef.current));
+        setSavedPosts((prev) => applyFeedCounts(prev, payload, petIdRef.current));
       },
       onPostRow: (row) => {
         setPosts((prev) => applyPostRowCounts(prev, row));
+        setSavedPosts((prev) => applyPostRowCounts(prev, row));
       },
       onRemove: (postId) => {
         setPosts((prev) => prev.filter((item) => item.id !== postId));
+        setSavedPosts((prev) => prev.filter((item) => item.id !== postId));
       },
     });
     const unsubBadges = subscribePetBadges((payload) => {
       setPet((prev) => applyPetBadgeToPet(prev, payload));
       setPosts((prev) => applyPetBadgeToPosts(prev, payload));
+      setSavedPosts((prev) => applyPetBadgeToPosts(prev, payload));
     });
     return () => {
       unsubFeed();
@@ -191,17 +276,28 @@ export function PetProfileView({ petId }: Props) {
   }, []);
 
   useEffect(() => {
-    if (!isOwner) return;
+    if (!isOwner || !createOpen || communitiesLoadedRef.current) return;
+    communitiesLoadedRef.current = true;
     getCommunities()
-      .then(setCommunities)
-      .catch(() => setCommunities([]));
-  }, [isOwner]);
+      .then((list) => setCommunities(dedupeById(list)))
+      .catch(() => {
+        communitiesLoadedRef.current = false;
+        setCommunities([]);
+      });
+  }, [isOwner, createOpen]);
 
   useFocusEffect(
     useCallback(() => {
       startFollowRealtime();
-      load(true);
-    }, [load])
+      if (didInitialLoadRef.current) {
+        didInitialLoadRef.current = false;
+        return;
+      }
+      void load(true);
+      if (isOwner && savedLoadedRef.current) {
+        void loadSaved(true);
+      }
+    }, [load, isOwner, loadSaved])
   );
 
   useEffect(() => {
@@ -308,7 +404,7 @@ export function PetProfileView({ petId }: Props) {
   }
 
   const avatar = pet.profile_image_url || '';
-  const tags = pet.personality_tags || [];
+  const tags = Array.from(new Set(pet.personality_tags || []));
   const packMembersCount = liveCounts?.packMembersCount ?? stats.packMembersCount;
   const followingCount = liveCounts?.followingCount ?? stats.followingCount;
   return (
@@ -316,10 +412,11 @@ export function PetProfileView({ petId }: Props) {
       <ScrollView
         contentContainerStyle={styles.scroll}
         onScroll={(event) => {
-          if (tab !== 'barks') return;
+          if (tab !== 'barks' && tab !== 'saved') return;
           const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
           if (contentOffset.y + layoutMeasurement.height >= contentSize.height - 160) {
-            void loadMorePosts();
+            if (tab === 'barks') void loadMorePosts();
+            else if (tab === 'saved') void loadMoreSavedPosts();
           }
         }}
         scrollEventThrottle={200}>
@@ -429,15 +526,29 @@ export function PetProfileView({ petId }: Props) {
           </View>
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
-            {(['barks', 'treats', 'info'] as TabId[]).map((id) => (
+            {(isOwner
+              ? (['barks', 'treats', 'saved', 'info'] as TabId[])
+              : (['barks', 'treats', 'info'] as TabId[])
+            ).map((id) => (
               <Pressable key={id} onPress={() => setTab(id)} style={styles.tab}>
-                <Text style={[styles.tabLabel, tab === id && styles.tabLabelActive]}>
-                  {id === 'barks'
-                    ? `${getPostVerbPlural(getPetSpecies(pet), 2)} (${posts.length})`
-                    : id === 'treats'
-                      ? 'Treats Received'
-                      : 'Paw Print Info'}
-                </Text>
+                <View style={styles.tabRow}>
+                  {id === 'saved' ? (
+                    <Ionicons
+                      name={tab === 'saved' ? 'bookmark' : 'bookmark-outline'}
+                      size={14}
+                      color={tab === 'saved' ? '#011E14' : '#727974'}
+                    />
+                  ) : null}
+                  <Text style={[styles.tabLabel, tab === id && styles.tabLabelActive]}>
+                    {id === 'barks'
+                      ? `${getPostVerbPlural(getPetSpecies(pet), 2)} (${posts.length})`
+                      : id === 'treats'
+                        ? 'Treats Received'
+                        : id === 'saved'
+                          ? 'Saved'
+                          : 'Paw Print Info'}
+                  </Text>
+                </View>
                 {tab === id ? <View style={styles.tabUnderline} /> : null}
               </Pressable>
             ))}
@@ -467,6 +578,57 @@ export function PetProfileView({ petId }: Props) {
                 Keep {getPostVerb(getPetSpecies(pet)).toLowerCase()}ing to collect more treats from the pack.
               </Text>
             </View>
+          ) : tab === 'saved' && isOwner ? (
+            savedLoading ? (
+              <View style={styles.emptyCard}>
+                <ListRowsSkeleton count={3} />
+              </View>
+            ) : savedPosts.length === 0 ? (
+              <View style={styles.emptyCard}>
+                <Ionicons name="bookmark-outline" size={32} color={palette.amber} />
+                <Text style={styles.emptyTitle}>No saved barks yet</Text>
+                <Text style={styles.emptyBody}>
+                  Tap the bookmark icon next to the menu on any bark or Q&A question to save it
+                  privately here.
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.list}>
+                {savedPosts.map((post) => (
+                  <PostCard
+                    key={post.id}
+                    post={post}
+                    onReport={setReportingPostId}
+                    onPatch={(id, patch) => {
+                      setSavedPosts((prev) =>
+                        prev.map((item) => (item.id === id ? { ...item, ...patch } : item)),
+                      );
+                      setPosts((prev) =>
+                        prev.map((item) => (item.id === id ? { ...item, ...patch } : item)),
+                      );
+                    }}
+                    onSavedChange={(id, saved, snapshot) => {
+                      if (!saved) {
+                        setSavedPosts((prev) => prev.filter((item) => item.id !== id));
+                      } else {
+                        setSavedPosts((prev) => prependUniqueById(prev, snapshot));
+                      }
+                    }}
+                  />
+                ))}
+                {hasMoreSavedPosts ? (
+                  <Pressable
+                    onPress={() => void loadMoreSavedPosts()}
+                    style={{ alignItems: 'center', paddingVertical: 16 }}>
+                    {savedLoadingMore ? (
+                      <ActivityIndicator color={palette.amber} />
+                    ) : (
+                      <Text style={styles.emptyBody}>Load more</Text>
+                    )}
+                  </Pressable>
+                ) : null}
+              </View>
+            )
           ) : posts.length === 0 ? (
             <View style={styles.emptyCard}>
               <Text style={styles.emptyBody}>
@@ -482,6 +644,13 @@ export function PetProfileView({ petId }: Props) {
                   onReport={setReportingPostId}
                   onPatch={(id, patch) => {
                     setPosts((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+                  }}
+                  onSavedChange={(id, saved, snapshot) => {
+                    if (!saved) {
+                      setSavedPosts((prev) => prev.filter((item) => item.id !== id));
+                    } else if (savedLoadedRef.current) {
+                      setSavedPosts((prev) => prependUniqueById(prev, snapshot));
+                    }
                   }}
                 />
               ))}
@@ -512,8 +681,13 @@ export function PetProfileView({ petId }: Props) {
             communities={communities}
             onCancel={() => setCreateOpen(false)}
             onSuccess={(post) => {
-              setPosts((prev) => [post, ...prev]);
-              setStats((prev) => ({ ...prev, barksCount: prev.barksCount + 1 }));
+              setPosts((prev) => {
+                const next = prependUniqueById(prev, post);
+                if (next.length > prev.length) {
+                  setStats((s) => ({ ...s, barksCount: s.barksCount + 1 }));
+                }
+                return next;
+              });
               setCreateOpen(false);
             }}
           />
@@ -711,6 +885,7 @@ const styles = StyleSheet.create({
   statDivider: { width: 1, height: 28, backgroundColor: '#EDE8E1' },
   tabs: { gap: 20, paddingBottom: 4, marginBottom: 16, borderBottomWidth: 1, borderBottomColor: '#EDE8E1' },
   tab: { paddingBottom: 10 },
+  tabRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   tabLabel: { fontFamily: AppFonts.bodySemi, fontSize: 14, color: '#727974' },
   tabLabelActive: { color: '#011E14' },
   tabUnderline: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, backgroundColor: palette.amber, borderTopLeftRadius: 99, borderTopRightRadius: 99 },

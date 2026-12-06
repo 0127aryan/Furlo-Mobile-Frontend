@@ -1,6 +1,7 @@
 import * as WebBrowser from 'expo-web-browser';
 
 import { apiFetch, ApiError, refreshAccessToken } from '@/api/client';
+import { dedupeById } from '@/lib/pagination';
 import { roleFromPet } from '@/lib/role';
 import {
   clearTokens,
@@ -236,9 +237,16 @@ export async function refreshSession() {
   return data.session;
 }
 
+export async function hydrateCachedSession(): Promise<AuthContext | null> {
+  const [access, refresh] = await Promise.all([getAccessToken(), getRefreshToken()]);
+  if (!access && !refresh) {
+    return null;
+  }
+  return hydrateFromCache();
+}
+
 export async function restoreSession(): Promise<AuthContext | null> {
-  const access = await getAccessToken();
-  const refresh = await getRefreshToken();
+  const [access, refresh] = await Promise.all([getAccessToken(), getRefreshToken()]);
   if (!access && !refresh) {
     return null;
   }
@@ -443,8 +451,10 @@ function normalizePackMembers(data: {
   following?: PackMember[];
   count?: number;
 }) {
-  const members = (data.members ?? data.packMembers ?? data.following ?? []).filter(
-    (member): member is PackMember => Boolean(member?.id)
+  const members = dedupeById(
+    (data.members ?? data.packMembers ?? data.following ?? []).filter(
+      (member): member is PackMember => Boolean(member?.id)
+    )
   );
   return { members, count: data.count ?? members.length };
 }
