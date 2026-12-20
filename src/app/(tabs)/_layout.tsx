@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Redirect, Tabs } from 'expo-router';
 import { BottomTabBar, type BottomTabBarProps } from 'expo-router/build/react-navigation/bottom-tabs';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { AdMobBanner } from '@/components/ads/AdMobBanner';
@@ -13,6 +13,7 @@ import { registerPushTokenWithBackend } from '@/lib/pushNotifications';
 import { startFollowRealtime } from '@/lib/subscribeFollowEvents';
 import { subscribePetBadges } from '@/lib/subscribePetBadges';
 import { subscribePackStatus } from '@/lib/subscribePackStatus';
+import { subscribeLoggedOutPrompt } from '@/lib/loggedOutPrompt';
 import { useAuthStore } from '@/store/useAuthStore';
 
 function TabBarWithAd(props: BottomTabBarProps) {
@@ -30,6 +31,9 @@ export default function TabsLayout() {
   const isHydrated = useAuthStore((s) => s.isHydrated);
   const activePet = useAuthStore((s) => s.activePet);
   const { verb } = usePostVerb(activePet);
+  const [loggedOutPromptOpen, setLoggedOutPromptOpen] = useState(false);
+
+  useEffect(() => subscribeLoggedOutPrompt(setLoggedOutPromptOpen), []);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -43,7 +47,7 @@ export default function TabsLayout() {
     };
   }, [user?.id]);
 
-  if (isHydrated && !user) {
+  if (isHydrated && !user && !loggedOutPromptOpen) {
     return <Redirect href="/join" />;
   }
 

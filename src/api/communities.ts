@@ -107,6 +107,7 @@ export function createCommunity(body: {
   city?: string;
   description: string;
   coverData?: string;
+  logoData?: string;
 }) {
   return apiFetch<{ success: boolean; community: Community }>('/communities/create', {
     method: 'POST',
@@ -116,6 +117,8 @@ export function createCommunity(body: {
       location_city: body.city,
       coverData: body.coverData,
       cover_image_url: body.coverData,
+      logoData: body.logoData,
+      logo_image_url: body.logoData,
     },
   });
 }

@@ -13,14 +13,14 @@ export async function getSupabase(): Promise<SupabaseClient | null> {
     try {
       const config = await getSupabaseConfig();
       if (!config.supabaseUrl || !config.supabaseAnonKey) {
+        clientPromise = null;
         return null;
       }
       client = createClient(config.supabaseUrl, config.supabaseAnonKey);
       return client;
     } catch {
-      return null;
-    } finally {
       clientPromise = null;
+      return null;
     }
   })();
 

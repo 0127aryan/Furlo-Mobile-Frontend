@@ -65,6 +65,7 @@ export interface AdminCommunityItem {
   slug: string;
   description?: string;
   cover_image_url?: string;
+  logo_image_url?: string;
   banner_url?: string;
   avatar_url?: string;
   image_url?: string;

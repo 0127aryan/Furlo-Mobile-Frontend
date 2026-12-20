@@ -199,7 +199,7 @@ export default function AdminCommunitiesScreen() {
         ) : (
           filtered.map((item) => {
             const cover = item.cover_image_url || item.banner_url || item.image_url;
-            const avatar = item.avatar_url || cover;
+            const avatar = item.logo_image_url || item.avatar_url || cover;
             return (
               <View key={item.id} style={styles.card}>
                 <Pressable onPress={() => setSelected(item)} style={styles.cardBody}>

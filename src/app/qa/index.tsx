@@ -91,7 +91,9 @@ export default function QAHubScreen() {
         pageRef.current = nextPage;
         hasMoreRef.current = data.hasMore;
       } catch {
-        if (seq === requestSeqRef.current && reset) setQuestions([]);
+        if (seq === requestSeqRef.current && reset) {
+          setQuestions((prev) => (prev.length > 0 ? prev : []));
+        }
       } finally {
         if (seq === requestSeqRef.current) {
           if (reset) {
@@ -209,7 +211,7 @@ export default function QAHubScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <FlatList
-        data={loading ? [] : questions}
+        data={questions}
         keyExtractor={(q) => q.id}
         contentContainerStyle={styles.scroll}
         initialNumToRender={5}

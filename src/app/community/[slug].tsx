@@ -318,7 +318,6 @@ export default function CommunityHubScreen() {
   }
 
   const cover = community.cover_image_url || community.logo_image_url;
-  const logo = community.logo_image_url || community.cover_image_url;
   const previewMembers = members.slice(0, 4);
   const extraMembers = Math.max(0, (memberTotal || community.member_count || members.length) - previewMembers.length);
   const listData = tab === 'feed' ? posts.filter((post) => post?.id) : tab === 'members' ? members : [];
@@ -345,7 +344,10 @@ export default function CommunityHubScreen() {
         <View>
         <View>
           {cover ? (
-            <Image source={{ uri: cover }} style={styles.hero} />
+            <View style={styles.hero}>
+              <Image source={{ uri: cover }} style={styles.heroBlur} contentFit="cover" blurRadius={24} />
+              <Image source={{ uri: cover }} style={styles.heroImage} contentFit="contain" />
+            </View>
           ) : (
             <View style={[styles.hero, styles.heroFallback]} />
           )}
@@ -356,13 +358,6 @@ export default function CommunityHubScreen() {
 
         <View style={styles.body}>
           <View style={styles.logoRow}>
-            {logo ? (
-              <Image source={{ uri: logo }} style={styles.logo} />
-            ) : (
-              <View style={[styles.logo, styles.logoFallback]}>
-                <Ionicons name="paw" size={28} color={palette.amber} />
-              </View>
-            )}
             <View style={styles.actions}>
               {joined ? (
                 <Pressable onPress={() => setComposerOpen(true)} style={[styles.barkBtn, { minHeight: TapTarget }]}>
@@ -550,7 +545,9 @@ const styles = StyleSheet.create({
   backPlain: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 16 },
   backPlainText: { fontFamily: AppFonts.bodySemi, fontSize: 15, color: palette.evergreen },
   missing: { fontFamily: AppFonts.heading, fontSize: 20, color: palette.evergreen, paddingHorizontal: 20 },
-  hero: { width: '100%', height: 200, backgroundColor: palette.evergreen },
+  hero: { width: '100%', aspectRatio: 21 / 9, backgroundColor: palette.evergreen, overflow: 'hidden' },
+  heroBlur: { ...StyleSheet.absoluteFillObject, opacity: 0.7 },
+  heroImage: { width: '100%', height: '100%' },
   heroFallback: { backgroundColor: palette.evergreenSoft },
   backFab: {
     position: 'absolute',
@@ -568,18 +565,9 @@ const styles = StyleSheet.create({
   feedItem: { paddingHorizontal: 16, width: '100%' },
   memberItem: { paddingHorizontal: 16, paddingTop: 10 },
   emptyWrap: { paddingHorizontal: 16, paddingTop: 8 },
-  body: { paddingHorizontal: 16, marginTop: -40 },
-  logoRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
-  logo: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    borderWidth: 4,
-    borderColor: palette.cream,
-    backgroundColor: '#fff',
-  },
-  logoFallback: { alignItems: 'center', justifyContent: 'center' },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  body: { paddingHorizontal: 16, paddingTop: 16 },
+  logoRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   joinBtn: {
     backgroundColor: palette.evergreenSoft,
     borderRadius: 999,

@@ -97,7 +97,7 @@ export function QuestionListSkeleton({ count = 4 }: { count?: number }) {
 export function PackCardSkeleton({ featured = false }: { featured?: boolean }) {
   return (
     <View style={[styles.packCard, featured && styles.packFeatured]}>
-      <Skeleton height={featured ? 140 : 100} borderRadius={16} />
+      <Skeleton height={featured ? 150 : 140} borderRadius={16} />
       <Skeleton width="65%" height={16} style={{ marginTop: 12 }} />
       <Skeleton width="40%" height={11} style={{ marginTop: 8 }} />
       <Skeleton width="30%" height={11} style={{ marginTop: 6 }} />
@@ -179,7 +179,7 @@ export function QuestionDetailSkeleton() {
 export function CommunityDetailSkeleton() {
   return (
     <View style={styles.list}>
-      <Skeleton height={120} borderRadius={20} />
+      <Skeleton height={160} borderRadius={20} />
       <Skeleton width="60%" height={22} style={{ marginTop: 16 }} />
       <Skeleton width="80%" height={12} style={{ marginTop: 10 }} />
       <Skeleton width="50%" height={12} style={{ marginTop: 8 }} />

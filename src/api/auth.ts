@@ -1,6 +1,7 @@
 import * as WebBrowser from 'expo-web-browser';
 
 import { apiFetch, ApiError, refreshAccessToken } from '@/api/client';
+import { showLoggedOutPrompt } from '@/lib/loggedOutPrompt';
 import { dedupeById } from '@/lib/pagination';
 import { roleFromPet } from '@/lib/role';
 import {
@@ -214,6 +215,14 @@ export async function login(email: string, password: string) {
   return data;
 }
 
+export async function forgotPassword(email: string) {
+  return apiFetch<{ message: string }>('/auth/forgot-password', {
+    method: 'POST',
+    json: { email },
+    skipAuth: true,
+  });
+}
+
 export async function getMe(options?: { skipUnauthorizedClear?: boolean }) {
   const data = await apiFetch<AuthContext>('/auth/me', options);
   useAuthStore.getState().setUser(data.user);
@@ -266,6 +275,7 @@ export async function restoreSession(): Promise<AuthContext | null> {
         if (refreshStatus === 401) {
           await clearTokens();
           useAuthStore.getState().clearAuth();
+          showLoggedOutPrompt();
           return null;
         }
         return hydrateFromCache();
@@ -275,6 +285,7 @@ export async function restoreSession(): Promise<AuthContext | null> {
     if (isUnauthorized && !refresh) {
       await clearTokens();
       useAuthStore.getState().clearAuth();
+      showLoggedOutPrompt();
       return null;
     }
 
@@ -379,10 +390,26 @@ export function checkVerification(email: string) {
   );
 }
 
-export function getSupabaseConfig() {
-  return apiFetch<{ supabaseUrl: string; supabaseAnonKey: string }>('/auth/supabase-config', {
-    skipAuth: true,
-  });
+let supabaseConfigCache: { supabaseUrl: string; supabaseAnonKey: string } | null = null;
+let supabaseConfigPromise: Promise<{ supabaseUrl: string; supabaseAnonKey: string }> | null = null;
+
+export async function getSupabaseConfig() {
+  if (supabaseConfigCache) return supabaseConfigCache;
+  if (supabaseConfigPromise) return supabaseConfigPromise;
+
+  supabaseConfigPromise = apiFetch<{ supabaseUrl: string; supabaseAnonKey: string }>(
+    '/auth/supabase-config',
+    { skipAuth: true },
+  )
+    .then((config) => {
+      supabaseConfigCache = config;
+      return config;
+    })
+    .finally(() => {
+      supabaseConfigPromise = null;
+    });
+
+  return supabaseConfigPromise;
 }
 
 export function getPetProfile(petId: string, viewerPetId?: string) {

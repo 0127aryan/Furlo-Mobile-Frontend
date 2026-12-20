@@ -29,6 +29,28 @@ function withStaticFrameworks(plugins) {
   return next
 }
 
+function withSentryUploadConfig(plugins) {
+  const next = [...(plugins ?? [])]
+  const index = next.findIndex((plugin) => {
+    return (
+      plugin === '@sentry/react-native/expo' ||
+      (Array.isArray(plugin) && plugin[0] === '@sentry/react-native/expo')
+    )
+  })
+  if (index < 0) return next
+  const current = Array.isArray(next[index]) ? next[index][1] ?? {} : {}
+  const disableAutoUpload =
+    process.env.SENTRY_DISABLE_AUTO_UPLOAD === 'true' || !process.env.SENTRY_AUTH_TOKEN
+  next[index] = [
+    '@sentry/react-native/expo',
+    {
+      ...current,
+      disableAutoUpload: current.disableAutoUpload ?? disableAutoUpload,
+    },
+  ]
+  return next
+}
+
 module.exports = ({ config }) => {
   const isProduction = process.env.EAS_BUILD_PROFILE === 'production'
   const androidAppId =
@@ -36,7 +58,7 @@ module.exports = ({ config }) => {
   const iosAppId = process.env.EXPO_PUBLIC_ADMOB_IOS_APP_ID || (isProduction ? undefined : TEST_IOS_APP_ID)
   const iosServicesPath = path.join(__dirname, 'GoogleService-Info.plist')
 
-  const plugins = withStaticFrameworks(config.plugins)
+  const plugins = withSentryUploadConfig(withStaticFrameworks(config.plugins))
   plugins.push('@react-native-firebase/app', '@react-native-firebase/analytics')
   if (androidAppId && iosAppId) {
     plugins.push([

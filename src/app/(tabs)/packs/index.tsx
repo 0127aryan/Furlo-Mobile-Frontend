@@ -220,7 +220,15 @@ export default function PacksScreen() {
         style={[styles.card, featured && styles.featuredCard]}>
         <View style={styles.coverWrap}>
           {pack.cover_image_url ? (
-            <Image source={{ uri: pack.cover_image_url }} style={styles.cover} />
+            <>
+              <Image
+                source={{ uri: pack.cover_image_url }}
+                style={styles.coverBlur}
+                contentFit="cover"
+                blurRadius={24}
+              />
+              <Image source={{ uri: pack.cover_image_url }} style={styles.cover} contentFit="contain" />
+            </>
           ) : (
             <View style={[styles.cover, styles.coverFallback]}>
               <Ionicons name="leaf-outline" size={32} color={palette.amber} />
@@ -337,6 +345,7 @@ export default function PacksScreen() {
                           <Image
                             source={{ uri: pack.logo_image_url || pack.cover_image_url || '' }}
                             style={styles.mineAvatar}
+                            contentFit="cover"
                           />
                         ) : (
                           <View style={[styles.mineAvatar, styles.minePlaceholder]}>
@@ -484,7 +493,8 @@ const styles = StyleSheet.create({
   },
   featuredCard: { paddingBottom: 14 },
   coverWrap: { borderRadius: 18, overflow: 'hidden', marginBottom: 10 },
-  cover: { width: '100%', aspectRatio: 16 / 9, backgroundColor: palette.tabTrack },
+  cover: { width: '100%', aspectRatio: 21 / 9, backgroundColor: 'transparent' },
+  coverBlur: { ...StyleSheet.absoluteFillObject, opacity: 0.7 },
   coverFallback: { alignItems: 'center', justifyContent: 'center' },
   trendPill: {
     position: 'absolute',

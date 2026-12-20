@@ -1,7 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { getNotifications } from '@/api/notifications';
+import { getUnreadNotificationCount } from '@/api/notifications';
 import { subscribeNotifications } from '@/lib/subscribeNotifications';
 import { useAuthStore } from '@/store/useAuthStore';
 
@@ -16,7 +16,7 @@ export function useUnreadNotificationCount() {
       return;
     }
     try {
-      const res = await getNotifications('all', 1, 1);
+      const res = await getUnreadNotificationCount();
       setCount(res.unreadCount || 0);
     } catch {
       setCount(0);

@@ -1,5 +1,17 @@
-import { apiFetch } from '@/api/client';
+import { apiFetch, ApiError } from '@/api/client';
 import type { NotificationCategory, NotificationItem, NotificationSettings } from '@/types/api';
+
+export async function getUnreadNotificationCount() {
+  try {
+    return await apiFetch<{ unreadCount: number }>('/notifications/unread-count');
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      const res = await getNotifications('all', 1, 1);
+      return { unreadCount: res.unreadCount || 0 };
+    }
+    throw err;
+  }
+}
 
 export async function getNotifications(category: NotificationCategory = 'all', page = 1, limit = 10) {
   return apiFetch<{

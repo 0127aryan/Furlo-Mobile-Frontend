@@ -16,7 +16,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { getCommunities } from '@/api/auth';
-import { getFeed, getTrendingHashtags } from '@/api/posts';
+import { getFeed, getTrendingHashtags, type FeedPage } from '@/api/posts';
 import { FeedListSkeleton } from '@/components/skeletons';
 import { CreatePostForm } from '@/components/feed/CreatePostForm';
 import { PostCard } from '@/components/feed/PostCard';
@@ -27,6 +27,7 @@ import { usePostVerb } from '@/hooks/usePostVerb';
 import { useUnreadNotificationCount } from '@/hooks/useUnreadNotificationCount';
 import { captionHasHashtag, normalizeHashtagSlug } from '@/lib/hashtags';
 import { appendUniqueById, dedupeById, PAGE_SIZE, prependUniqueById } from '@/lib/pagination';
+import { feedCacheKey, hashtagsCacheKey, readQueryCache } from '@/lib/queryCache';
 import { applyPetBadgeToPosts, subscribePetBadges } from '@/lib/subscribePetBadges';
 import { applyFeedCounts, applyPostRowCounts, subscribeYardFeed } from '@/lib/subscribeYardFeed';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -45,11 +46,13 @@ export default function FeedScreen() {
 
   const activePet = useAuthStore((s) => s.activePet);
   const user = useAuthStore((s) => s.user);
-  const [posts, setPosts] = useState<Post[]>([]);
+  const cachedFeed = readQueryCache<FeedPage>(feedCacheKey(activePet?.id, routeHashtagSlug));
+  const cachedHashtags = readQueryCache<TrendingHashtag[]>(hashtagsCacheKey());
+  const [posts, setPosts] = useState<Post[]>(cachedFeed?.posts ?? []);
   const [communities, setCommunities] = useState<Community[]>([]);
-  const [trendingHashtags, setTrendingHashtags] = useState<TrendingHashtag[]>([]);
+  const [trendingHashtags, setTrendingHashtags] = useState<TrendingHashtag[]>(cachedHashtags ?? []);
   const [activeHashtag, setActiveHashtag] = useState<string | null>(routeHashtagSlug);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!(cachedFeed?.posts?.length));
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
@@ -84,23 +87,25 @@ export default function FeedScreen() {
     [router],
   );
 
+  const applyHashtags = useCallback((tags: TrendingHashtag[]) => {
+    const seen = new Set<string>();
+    const unique = tags.filter((tag) => {
+      const slug = normalizeHashtagSlug(tag?.name);
+      if (!slug || seen.has(slug)) return false;
+      seen.add(slug);
+      return true;
+    });
+    setTrendingHashtags(unique);
+  }, []);
+
   const loadTrendingHashtags = useCallback(async () => {
     try {
       const tags = await getTrendingHashtags();
-      if (Array.isArray(tags)) {
-        const seen = new Set<string>();
-        const unique = tags.filter((tag) => {
-          const slug = normalizeHashtagSlug(tag?.name);
-          if (!slug || seen.has(slug)) return false;
-          seen.add(slug);
-          return true;
-        });
-        setTrendingHashtags(unique);
-      }
+      if (Array.isArray(tags)) applyHashtags(tags);
     } catch {
       // Keep existing strip on transient network error
     }
-  }, []);
+  }, [applyHashtags]);
 
   const loadFeed = useCallback(
     async (reset = false) => {
@@ -109,7 +114,16 @@ export default function FeedScreen() {
       if (reset) {
         loadingRef.current = true;
         loadingMoreRef.current = false;
-        setLoading(true);
+        const cached = readQueryCache<FeedPage>(feedCacheKey(activePet?.id, activeHashtag));
+        if (cached?.posts?.length) {
+          setPosts(dedupeById(cached.posts));
+          setHasMore(cached.hasMore);
+          hasMoreRef.current = cached.hasMore;
+          pageRef.current = cached.page || 1;
+          setLoading(false);
+        } else {
+          setLoading(true);
+        }
       } else {
         loadingMoreRef.current = true;
         setLoadingMore(true);
@@ -127,7 +141,9 @@ export default function FeedScreen() {
         hasMoreRef.current = data.hasMore;
         setHasMore(data.hasMore);
       } catch {
-        if (seq === requestSeqRef.current && reset) setPosts([]);
+        if (seq === requestSeqRef.current && reset) {
+          setPosts((prev) => (prev.length > 0 ? prev : []));
+        }
       } finally {
         if (seq === requestSeqRef.current) {
           if (reset) {
@@ -217,7 +233,7 @@ export default function FeedScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <FlatList
-        data={loading ? [] : posts}
+        data={posts}
         keyExtractor={(post) => post.id}
         contentContainerStyle={styles.scroll}
         initialNumToRender={5}

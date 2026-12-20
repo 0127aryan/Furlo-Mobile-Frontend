@@ -9,7 +9,9 @@ import { useColorScheme, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { hydrateCachedSession, restoreSession } from '@/api/auth';
+import { prefetchHome } from '@/lib/prefetchHome';
 import { AnnouncementBanner } from '@/components/AnnouncementBanner';
+import { LoggedOutModal } from '@/components/auth/LoggedOutModal';
 import { FurloLoadingScreen } from '@/components/FurloLoadingScreen';
 import { PushNotificationBootstrap } from '@/components/PushNotificationBootstrap';
 import { palette } from '@/constants/theme';
@@ -47,9 +49,15 @@ export default function RootLayout() {
       if (cached && !cancelled) {
         useAuthStore.getState().setHydrated(true);
         setSessionReady(true);
+        void prefetchHome(cached.activePet?.id);
       }
 
-      await restoreSession().catch(() => null);
+      const restored = await restoreSession().catch(() => null);
+      if (restored?.activePet?.id && restored.activePet.id !== cached?.activePet?.id) {
+        void prefetchHome(restored.activePet.id);
+      } else if (restored && !cached) {
+        void prefetchHome(restored.activePet?.id);
+      }
       if (!cancelled) {
         useAuthStore.getState().setHydrated(true);
         setSessionReady(true);
@@ -87,6 +95,7 @@ export default function RootLayout() {
     <ThemeProvider value={furloTheme}>
       <PostHogRootProvider>
       <PushNotificationBootstrap enabled={sessionReady && minTimeDone && Boolean(user?.id)} />
+      <LoggedOutModal />
       <BannerSafeArea>
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Screen name="index" />

@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { forgotPassword } from '@/api/auth';
 import { ScreenBackButton } from '@/components/common/ScreenBackButton';
 import { AppFonts, palette, TapTarget } from '@/constants/theme';
 
@@ -23,6 +24,8 @@ export default function ForgotPasswordScreen() {
   const [state, setState] = useState<RecoveryState>('form');
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
+  const [resendLoading, setResendLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [countdown, setCountdown] = useState(60);
   const [resendEnabled, setResendEnabled] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -53,19 +56,36 @@ export default function ForgotPasswordScreen() {
   async function handleSubmit() {
     if (!email) return;
     setLoading(true);
-    await new Promise((r) => setTimeout(r, 800));
-    setLoading(false);
-    setState('sent');
-    startCountdown();
+    setError(null);
+    try {
+      await forgotPassword(email.trim());
+      setState('sent');
+      startCountdown();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not send a reset link. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   }
 
-  function handleResend() {
-    if (!resendEnabled) return;
-    startCountdown();
+  async function handleResend() {
+    if (!resendEnabled || resendLoading) return;
+    setResendLoading(true);
+    setError(null);
+    try {
+      await forgotPassword(email.trim());
+      startCountdown();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not resend the reset link. Please try again.');
+      setResendEnabled(true);
+    } finally {
+      setResendLoading(false);
+    }
   }
 
   function handleGoBack() {
     if (timerRef.current) clearInterval(timerRef.current);
+    setError(null);
     setState('form');
   }
 
@@ -100,6 +120,8 @@ export default function ForgotPasswordScreen() {
                 style={[styles.input, focused && styles.inputFocused]}
               />
 
+              {error ? <Text style={styles.error}>{error}</Text> : null}
+
               <Pressable
                 style={StyleSheet.flatten([
                   styles.cta,
@@ -119,8 +141,10 @@ export default function ForgotPasswordScreen() {
               <Ionicons name="paw-outline" size={64} color={palette.brown} />
               <Text style={styles.title}>Check your inbox 🐾</Text>
               <Text style={styles.body}>
-                We've sent a recovery link to your registered email. Don't forget to check your spam folder!
+                If an account exists for that email, we've sent a recovery link. Don't forget to check your spam folder!
               </Text>
+
+              {error ? <Text style={styles.error}>{error}</Text> : null}
 
               {!resendEnabled && countdown > 0 ? (
                 <Text style={styles.countdown}>
@@ -128,8 +152,10 @@ export default function ForgotPasswordScreen() {
                 </Text>
               ) : null}
 
-              <Pressable onPress={handleResend} disabled={!resendEnabled}>
-                <Text style={[styles.resend, !resendEnabled && styles.resendDisabled]}>Resend Email</Text>
+              <Pressable onPress={handleResend} disabled={!resendEnabled || resendLoading}>
+                <Text style={[styles.resend, (!resendEnabled || resendLoading) && styles.resendDisabled]}>
+                  {resendLoading ? 'Sending…' : 'Resend Email'}
+                </Text>
               </Pressable>
 
               <View style={styles.sentDivider} />
@@ -194,6 +220,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   inputFocused: { borderColor: palette.brown },
+  error: { fontFamily: AppFonts.body, fontSize: 13, color: '#b42318', textAlign: 'center' },
   cta: {
     width: '100%',
     borderRadius: 999,

@@ -1,5 +1,6 @@
 import { apiFetch } from '@/api/client';
 import { PAGE_SIZE, paginationFrom, type PageParams, type PaginationMeta } from '@/lib/pagination';
+import { feedCacheKey, hashtagsCacheKey, writeQueryCache } from '@/lib/queryCache';
 import type {
   CommentItem,
   CreatePostBody,
@@ -25,14 +26,20 @@ export async function getFeed(
   search.set('page', String(options?.page ?? 1));
   search.set('limit', String(options?.limit ?? PAGE_SIZE));
   const data = await apiFetch<FeedPage>(`/posts/feed?${search.toString()}`);
-  return {
+  const page = {
     posts: data.posts ?? [],
     ...paginationFrom(data),
   };
+  if ((options?.page ?? 1) === 1 && !communityId && !options?.authorPetId) {
+    writeQueryCache(feedCacheKey(petId, options?.hashtag), page);
+  }
+  return page;
 }
 
-export function getTrendingHashtags() {
-  return apiFetch<{ name: string; usage_count: number }[]>('/posts/trending-hashtags', { skipAuth: true });
+export async function getTrendingHashtags() {
+  const tags = await apiFetch<{ name: string; usage_count: number }[]>('/posts/trending-hashtags', { skipAuth: true });
+  if (Array.isArray(tags)) writeQueryCache(hashtagsCacheKey(), tags);
+  return tags;
 }
 
 export async function createPost(body: CreatePostBody) {

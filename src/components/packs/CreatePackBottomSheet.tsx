@@ -42,6 +42,7 @@ type Props = {
 export function CreatePackBottomSheet({ visible, onClose, onCreated }: Props) {
   const activePet = useAuthStore((s) => s.activePet);
   const [coverData, setCoverData] = useState<string | null>(null);
+  const [logoData, setLogoData] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [category, setCategory] = useState(CATEGORY_OPTIONS[0]);
   const [customCategory, setCustomCategory] = useState('');
@@ -52,6 +53,7 @@ export function CreatePackBottomSheet({ visible, onClose, onCreated }: Props) {
   useEffect(() => {
     if (!visible) return;
     setCoverData(null);
+    setLogoData(null);
     setName('');
     setCategory(CATEGORY_OPTIONS[0]);
     setCustomCategory('');
@@ -59,14 +61,16 @@ export function CreatePackBottomSheet({ visible, onClose, onCreated }: Props) {
     setDescription('');
   }, [visible]);
 
-  async function pickCover() {
+  async function pickImage(kind: 'cover' | 'logo') {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       quality: 1,
     });
     if (result.canceled || !result.assets[0]?.uri) return;
     try {
-      setCoverData(await compressImage(result.assets[0].uri, 1400, 0.8));
+      const compressed = await compressImage(result.assets[0].uri, kind === 'logo' ? 800 : 1400, 0.8);
+      if (kind === 'logo') setLogoData(compressed);
+      else setCoverData(compressed);
     } catch {
       Alert.alert('Photo', 'Could not process that image.');
     }
@@ -95,6 +99,7 @@ export function CreatePackBottomSheet({ visible, onClose, onCreated }: Props) {
         city: city.trim() || undefined,
         description: description.trim(),
         coverData: coverData || undefined,
+        logoData: logoData || undefined,
       });
       onClose();
       Alert.alert(
@@ -120,15 +125,29 @@ export function CreatePackBottomSheet({ visible, onClose, onCreated }: Props) {
           <Text style={styles.title}>Create a Pack 🐾</Text>
           <Text style={styles.sub}>Gather your people. Name it, tag it, invite the yard.</Text>
           <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-            <Pressable onPress={pickCover} style={styles.coverBox}>
+            <Pressable onPress={() => pickImage('cover')} style={styles.coverBox}>
               {coverData ? (
-                <Image source={{ uri: coverData }} style={styles.coverImg} />
+                <Image source={{ uri: coverData }} style={styles.coverImg} contentFit="contain" />
               ) : (
                 <View style={styles.coverEmpty}>
                   <Ionicons name="image-outline" size={28} color={palette.amber} />
                   <Text style={styles.coverHint}>Tap to upload a cover photo</Text>
                 </View>
               )}
+            </Pressable>
+
+            <Pressable onPress={() => pickImage('logo')} style={styles.logoRow}>
+              <View style={styles.logoBox}>
+                {logoData ? (
+                  <Image source={{ uri: logoData }} style={styles.logoImg} contentFit="cover" />
+                ) : (
+                  <Ionicons name="camera-outline" size={24} color={palette.amber} />
+                )}
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.logoTitle}>Profile pic</Text>
+                <Text style={styles.logoHint}>Used as the circle in My Joined Packs. A square logo works best.</Text>
+              </View>
             </Pressable>
 
             <Text style={styles.label}>Pack name</Text>
@@ -224,17 +243,33 @@ const styles = StyleSheet.create({
   sub: { fontFamily: AppFonts.body, fontSize: 14, color: palette.evergreenSoft, paddingHorizontal: 20, marginTop: 4, marginBottom: 12 },
   body: { paddingHorizontal: 20, paddingBottom: 32, gap: 8 },
   coverBox: {
-    height: 140,
+    aspectRatio: 21 / 9,
     borderRadius: 24,
     overflow: 'hidden',
     borderWidth: 1.5,
     borderStyle: 'dashed',
     borderColor: palette.amber,
-    backgroundColor: '#fff',
+    backgroundColor: '#163328',
   },
   coverImg: { width: '100%', height: '100%' },
-  coverEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6 },
+  coverEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#fff' },
   coverHint: { fontFamily: AppFonts.bodySemi, fontSize: 13, color: palette.amber },
+  logoRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 4 },
+  logoBox: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: palette.amber,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  logoImg: { width: '100%', height: '100%' },
+  logoTitle: { fontFamily: AppFonts.bodySemi, fontSize: 14, color: palette.evergreen },
+  logoHint: { fontFamily: AppFonts.body, fontSize: 12, color: palette.faded, marginTop: 2, lineHeight: 16 },
   label: { fontFamily: AppFonts.bodySemi, fontSize: 12, color: palette.evergreenSoft, marginTop: 8, textTransform: 'uppercase' },
   input: {
     backgroundColor: '#fff',

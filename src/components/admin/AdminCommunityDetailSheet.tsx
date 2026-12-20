@@ -100,7 +100,7 @@ export function AdminCommunityDetailSheet({
     Dimensions.get('window').height - Math.max(insets.top, 16) - Math.max(insets.bottom, 16) - 8;
   const pending = community?.status === 'pending';
   const cover = community?.cover_image_url || community?.banner_url;
-  const avatar = community?.avatar_url || community?.image_url;
+  const avatar = community?.logo_image_url || community?.avatar_url || community?.image_url || cover;
   const location = community?.location_city || community?.city || 'Bangalore';
   const members = community?.member_count || community?.members_count || 1;
   const status = community ? statusCopy(community.status) : statusCopy('pending');

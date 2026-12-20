@@ -7,6 +7,7 @@ import {
   getRefreshToken,
   setTokens,
 } from '@/lib/secureStore';
+import { showLoggedOutPrompt } from '@/lib/loggedOutPrompt';
 import { useAuthStore } from '@/store/useAuthStore';
 
 const API_PORT = 4000;
@@ -135,8 +136,10 @@ export async function apiFetch<T = unknown>(path: string, options: FetchOptions 
     if (refreshed) {
       return apiFetch<T>(path, { ...options, _retry: true });
     }
+    const hadUser = Boolean(useAuthStore.getState().user);
     await clearTokens();
     useAuthStore.getState().clearAuth();
+    if (hadUser) showLoggedOutPrompt();
   }
 
   if (!response.ok) {
