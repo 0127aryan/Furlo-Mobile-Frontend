@@ -143,6 +143,9 @@ export async function apiFetch<T = unknown>(path: string, options: FetchOptions 
   }
 
   if (!response.ok) {
+    if (response.status === 413) {
+      throw new ApiError('That photo is too large. Please try a smaller image.', 413);
+    }
     throw new ApiError(await readErrorMessage(response), response.status);
   }
 

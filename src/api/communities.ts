@@ -116,9 +116,7 @@ export function createCommunity(body: {
       city: body.city,
       location_city: body.city,
       coverData: body.coverData,
-      cover_image_url: body.coverData,
       logoData: body.logoData,
-      logo_image_url: body.logoData,
     },
   });
 }
