@@ -16,6 +16,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { getCommunity, joinCommunity, listCommunityMembers } from '@/api/communities';
+import { CreatePackBottomSheet } from '@/components/packs/CreatePackBottomSheet';
 import { getFeed } from '@/api/posts';
 import { CommunityMemberRow } from '@/components/community/CommunityMemberRow';
 import { CreatePostForm } from '@/components/feed/CreatePostForm';
@@ -24,7 +25,8 @@ import { PostCard } from '@/components/feed/PostCard';
 import { ReportPostModal } from '@/components/feed/ReportPostModal';
 import { PackTitleWithBadges } from '@/components/packs/PackTitleWithBadges';
 import { AppFonts, palette, TapTarget } from '@/constants/theme';
-import { DEFAULT_PACK_RULES, isPackJoined } from '@/lib/communityStatus';
+import { isPackJoined, packDisplayRules } from '@/lib/communityStatus';
+import { canEditPack } from '@/lib/packImages';
 import { usePostVerb } from '@/hooks/usePostVerb';
 import { appendUniqueById, dedupeById, PAGE_SIZE, prependUniqueById } from '@/lib/pagination';
 import { applyPetBadgeToPosts, subscribePetBadges } from '@/lib/subscribePetBadges';
@@ -47,6 +49,7 @@ export default function CommunityHubScreen() {
   const router = useRouter();
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const activePet = useAuthStore((s) => s.activePet);
+  const user = useAuthStore((s) => s.user);
   const { verb, verbLower, verbPluralLower } = usePostVerb(activePet);
   const petIdRef = useRef(activePet?.id);
   petIdRef.current = activePet?.id;
@@ -67,6 +70,7 @@ export default function CommunityHubScreen() {
   const postHasMoreRef = useRef(true);
   const memberHasMoreRef = useRef(true);
   const [composerOpen, setComposerOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const [joining, setJoining] = useState(false);
   const [reportPostId, setReportPostId] = useState<string | null>(null);
 
@@ -359,6 +363,16 @@ export default function CommunityHubScreen() {
         <View style={styles.body}>
           <View style={styles.logoRow}>
             <View style={styles.actions}>
+              {canEditPack({
+                canEdit: community.can_edit,
+                isAdmin: Boolean(user?.is_admin || user?.role === 'super_admin' || user?.role === 'admin'),
+                activePetId: activePet?.id,
+                createdByPetId: community.created_by_pet_id,
+              }) ? (
+                <Pressable onPress={() => setEditOpen(true)} style={[styles.editBtn, { minHeight: TapTarget }]}>
+                  <Text style={styles.editBtnText}>Edit</Text>
+                </Pressable>
+              ) : null}
               {joined ? (
                 <Pressable onPress={() => setComposerOpen(true)} style={[styles.barkBtn, { minHeight: TapTarget }]}>
                   <Text style={styles.barkBtnText}>+ New {verb} 🐾</Text>
@@ -459,7 +473,7 @@ export default function CommunityHubScreen() {
               </View>
               <View style={styles.aboutCard}>
                 <Text style={styles.aboutTitle}>Pack Rules & Guidelines</Text>
-                {(hub.rules?.length ? hub.rules : DEFAULT_PACK_RULES).map((rule, index) => (
+                {packDisplayRules(hub.rules?.length ? hub.rules : community.rules).map((rule, index) => (
                   <Text key={`${rule}-${index}`} style={styles.rule}>
                     {index + 1}. {rule}
                   </Text>
@@ -529,6 +543,16 @@ export default function CommunityHubScreen() {
         </SafeAreaView>
       </Modal>
 
+      <CreatePackBottomSheet
+        visible={editOpen}
+        pack={community ?? null}
+        onClose={() => setEditOpen(false)}
+        onCreated={() => {
+          setEditOpen(false);
+          void load();
+        }}
+      />
+
       <ReportPostModal
         postId={reportPostId}
         visible={!!reportPostId}
@@ -577,6 +601,15 @@ const styles = StyleSheet.create({
   joinedBtn: { backgroundColor: palette.sage },
   joinText: { fontFamily: AppFonts.bodySemi, fontSize: 14, color: '#fff' },
   joinedText: { color: palette.evergreenSoft },
+  editBtn: {
+    backgroundColor: '#fff',
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: palette.cardLine,
+  },
+  editBtnText: { fontFamily: AppFonts.bodySemi, fontSize: 13, color: palette.evergreen },
   barkBtn: {
     backgroundColor: palette.amber,
     borderRadius: 999,

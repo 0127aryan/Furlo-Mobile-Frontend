@@ -25,6 +25,7 @@ import { PackTitleWithBadges } from '@/components/packs/PackTitleWithBadges';
 import { AppFonts, palette, TapTarget } from '@/constants/theme';
 import { isPackJoined } from '@/lib/communityStatus';
 import { appendUniqueById, dedupeById, PAGE_SIZE } from '@/lib/pagination';
+import { packInitial, packProfilePicUrl } from '@/lib/packImages';
 import { applyPackStatusToList, subscribePackStatus } from '@/lib/subscribePackStatus';
 import { getSupabase } from '@/lib/supabase';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -49,6 +50,7 @@ export default function PacksScreen() {
   const [categories, setCategories] = useState<string[]>([ALL_PACKS]);
   const [category, setCategory] = useState(ALL_PACKS);
   const [packs, setPacks] = useState<Community[]>([]);
+  const [featuredFromApi, setFeaturedFromApi] = useState<Community | null>(null);
   const [mine, setMine] = useState<Community[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -90,6 +92,7 @@ export default function PacksScreen() {
         if (seq !== requestSeqRef.current) return;
         const nextPacks = dedupeById(listRes.communities ?? []);
         setPacks((prev) => (reset ? nextPacks : appendUniqueById(prev, nextPacks)));
+        if (reset) setFeaturedFromApi(listRes.featured ?? null);
         pageRef.current = nextPage;
         hasMoreRef.current = listRes.hasMore;
         setHasMore(listRes.hasMore);
@@ -147,7 +150,7 @@ export default function PacksScreen() {
     });
   }, []);
 
-  const featuredPack = packs.find((pack) => pack.slug === 'golden-retriever-club') || packs[0];
+  const featuredPack = featuredFromApi || packs.find((pack) => pack.is_featured) || packs[0];
   const remainingPacks = packs.filter((pack) => pack.id !== featuredPack?.id);
 
   async function onRefresh() {
@@ -336,24 +339,27 @@ export default function PacksScreen() {
                     <Pressable onPress={() => setCreateOpen(true)} style={styles.mineAdd}>
                       <Ionicons name="add" size={22} color={palette.amber} />
                     </Pressable>
-                    {mine.map((pack) => (
+                    {mine.map((pack) => {
+                      const profilePic = packProfilePicUrl(pack);
+                      return (
                       <Pressable
                         key={pack.id}
                         onPress={() => router.push(`/community/${pack.slug}`)}
                         style={styles.mineItem}>
-                        {pack.logo_image_url || pack.cover_image_url ? (
+                        {profilePic ? (
                           <Image
-                            source={{ uri: pack.logo_image_url || pack.cover_image_url || '' }}
+                            source={{ uri: profilePic }}
                             style={styles.mineAvatar}
                             contentFit="cover"
                           />
                         ) : (
                           <View style={[styles.mineAvatar, styles.minePlaceholder]}>
-                            <Ionicons name="paw" size={22} color={palette.amber} />
+                            <Text style={styles.mineInitial}>{packInitial(pack.name) || '🐾'}</Text>
                           </View>
                         )}
                       </Pressable>
-                    ))}
+                      );
+                    })}
                   </ScrollView>
                 </View>
               ) : null}
@@ -482,6 +488,7 @@ const styles = StyleSheet.create({
   mineItem: { width: 56, alignItems: 'center' },
   mineAvatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: palette.tabTrack, borderWidth: 2, borderColor: palette.sage },
   minePlaceholder: { alignItems: 'center', justifyContent: 'center' },
+  mineInitial: { fontFamily: AppFonts.heading, fontSize: 20, color: palette.amber },
   card: {
     backgroundColor: '#fff',
     borderRadius: 24,

@@ -18,3 +18,30 @@ export const DEFAULT_PACK_RULES = [
   'No commercial spam or unauthorized product sales without mod approval.',
   'Always practice safe, supervised play during offline meetups! 🐾',
 ];
+
+export const MAX_EXTRA_PACK_RULES = 10;
+export const MAX_PACK_RULE_LENGTH = 200;
+
+function ruleKey(rule: string) {
+  return rule.trim().toLowerCase();
+}
+
+export function extraPackRules(rules?: string[] | null): string[] {
+  const defaults = new Set(DEFAULT_PACK_RULES.map(ruleKey));
+  const seen = new Set<string>();
+  const extra: string[] = [];
+  for (const raw of rules || []) {
+    const rule = String(raw || '').trim().slice(0, MAX_PACK_RULE_LENGTH);
+    if (!rule) continue;
+    const key = ruleKey(rule);
+    if (defaults.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    extra.push(rule);
+    if (extra.length >= MAX_EXTRA_PACK_RULES) break;
+  }
+  return extra;
+}
+
+export function packDisplayRules(rules?: string[] | null): string[] {
+  return [...DEFAULT_PACK_RULES, ...extraPackRules(rules)];
+}

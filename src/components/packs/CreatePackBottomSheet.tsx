@@ -16,9 +16,11 @@ import {
   View,
 } from 'react-native';
 
-import { createCommunity } from '@/api/communities';
+import { createCommunity, updateCommunity } from '@/api/communities';
 import { AppFonts, palette, TapTarget } from '@/constants/theme';
 import { compressImage } from '@/lib/compressImage';
+import { extraPackRules, MAX_EXTRA_PACK_RULES, MAX_PACK_RULE_LENGTH, DEFAULT_PACK_RULES } from '@/lib/communityStatus';
+import { packProfilePicUrl } from '@/lib/packImages';
 import { useAuthStore } from '@/store/useAuthStore';
 import type { Community } from '@/types/api';
 
@@ -37,29 +39,77 @@ type Props = {
   visible: boolean;
   onClose: () => void;
   onCreated: (community: Community) => void;
+  pack?: {
+    id: string;
+    name: string;
+    description?: string | null;
+    category?: string | null;
+    city?: string | null;
+    cover_image_url?: string | null;
+    logo_image_url?: string | null;
+    rules?: string[] | null;
+  } | null;
 };
 
-export function CreatePackBottomSheet({ visible, onClose, onCreated }: Props) {
+export function CreatePackBottomSheet({ visible, onClose, onCreated, pack }: Props) {
   const activePet = useAuthStore((s) => s.activePet);
+  const isEdit = Boolean(pack?.id);
   const [coverData, setCoverData] = useState<string | null>(null);
   const [logoData, setLogoData] = useState<string | null>(null);
+  const [coverChanged, setCoverChanged] = useState(false);
+  const [logoChanged, setLogoChanged] = useState(false);
   const [name, setName] = useState('');
   const [category, setCategory] = useState(CATEGORY_OPTIONS[0]);
   const [customCategory, setCustomCategory] = useState('');
   const [city, setCity] = useState('');
   const [description, setDescription] = useState('');
+  const [extraRules, setExtraRules] = useState<string[]>([]);
+  const [ruleDraft, setRuleDraft] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!visible) return;
+    if (pack) {
+      const known = CATEGORY_OPTIONS.includes(pack.category || '');
+      setCoverData(pack.cover_image_url || null);
+      setLogoData(packProfilePicUrl(pack));
+      setCoverChanged(false);
+      setLogoChanged(false);
+      setName(pack.name || '');
+      setCategory(known ? pack.category || CATEGORY_OPTIONS[0] : pack.category ? 'Other' : CATEGORY_OPTIONS[0]);
+      setCustomCategory(known ? '' : pack.category || '');
+      setCity(pack.city || '');
+      setDescription(pack.description || '');
+      setExtraRules(extraPackRules(pack.rules));
+      setRuleDraft('');
+      return;
+    }
     setCoverData(null);
     setLogoData(null);
+    setCoverChanged(false);
+    setLogoChanged(false);
     setName('');
     setCategory(CATEGORY_OPTIONS[0]);
     setCustomCategory('');
     setCity('');
     setDescription('');
-  }, [visible]);
+    setExtraRules([]);
+    setRuleDraft('');
+  }, [visible, pack]);
+
+  function addExtraRule() {
+    const next = extraPackRules([...extraRules, ruleDraft]);
+    if (next.length === extraRules.length) {
+      if (ruleDraft.trim()) Alert.alert('Rules', 'That rule is already listed.');
+      return;
+    }
+    if (extraRules.length >= MAX_EXTRA_PACK_RULES) {
+      Alert.alert('Rules', `A pack can have at most ${MAX_EXTRA_PACK_RULES} extra rules.`);
+      return;
+    }
+    setExtraRules(next);
+    setRuleDraft('');
+  }
 
   async function pickImage(kind: 'cover' | 'logo') {
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -69,15 +119,20 @@ export function CreatePackBottomSheet({ visible, onClose, onCreated }: Props) {
     if (result.canceled || !result.assets[0]?.uri) return;
     try {
       const compressed = await compressImage(result.assets[0].uri, kind === 'logo' ? 800 : 1400, 0.8);
-      if (kind === 'logo') setLogoData(compressed);
-      else setCoverData(compressed);
+      if (kind === 'logo') {
+        setLogoData(compressed);
+        setLogoChanged(true);
+      } else {
+        setCoverData(compressed);
+        setCoverChanged(true);
+      }
     } catch {
       Alert.alert('Photo', 'Could not process that image.');
     }
   }
 
   async function submit() {
-    if (!activePet?.id) {
+    if (!isEdit && !activePet?.id) {
       Alert.alert('Pack', 'Finish setting up a Paw Print before creating a pack.');
       return;
     }
@@ -92,19 +147,24 @@ export function CreatePackBottomSheet({ visible, onClose, onCreated }: Props) {
     setSaving(true);
     try {
       const finalCategory = category === 'Other' ? customCategory.trim() : category;
-      const data = await createCommunity({
-        petId: activePet.id,
+      const payload = {
         name: name.trim(),
         category: finalCategory,
         city: city.trim() || undefined,
         description: description.trim(),
-        coverData: coverData || undefined,
-        logoData: logoData || undefined,
-      });
+        coverData: (!isEdit || coverChanged) && coverData?.startsWith('data:') ? coverData : undefined,
+        logoData: (!isEdit || logoChanged) && logoData?.startsWith('data:') ? logoData : undefined,
+        rules: extraPackRules(extraRules),
+      };
+      const data = isEdit
+        ? await updateCommunity(pack!.id, payload)
+        : await createCommunity({ ...payload, petId: activePet!.id });
       onClose();
       Alert.alert(
-        'Pack created',
-        `Pack "${data.community?.name || name.trim()}" created! Submitted for Super Admin approval & verification. 🐾`,
+        isEdit ? 'Pack updated' : 'Pack created',
+        isEdit
+          ? `Pack "${data.community?.name || name.trim()}" updated.`
+          : `Pack "${data.community?.name || name.trim()}" created! Submitted for Super Admin approval & verification. 🐾`,
         [{ text: 'OK', onPress: () => onCreated(data.community) }],
       );
     } catch (err) {
@@ -122,8 +182,10 @@ export function CreatePackBottomSheet({ visible, onClose, onCreated }: Props) {
         <Pressable style={styles.backdrop} onPress={onClose} />
         <View style={styles.sheet}>
           <View style={styles.handle} />
-          <Text style={styles.title}>Create a Pack 🐾</Text>
-          <Text style={styles.sub}>Gather your people. Name it, tag it, invite the yard.</Text>
+          <Text style={styles.title}>{isEdit ? 'Edit Pack' : 'Create a Pack 🐾'}</Text>
+          <Text style={styles.sub}>
+            {isEdit ? 'Update the banner, profile pic, and pack details.' : 'Gather your people. Name it, tag it, invite the yard.'}
+          </Text>
           <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
             <Pressable onPress={() => pickImage('cover')} style={styles.coverBox}>
               {coverData ? (
@@ -203,6 +265,34 @@ export function CreatePackBottomSheet({ visible, onClose, onCreated }: Props) {
             />
             <Text style={styles.counter}>{description.length}/300</Text>
 
+            <Text style={styles.label}>Pack rules</Text>
+            {DEFAULT_PACK_RULES.map((rule, index) => (
+              <Text key={rule} style={styles.ruleLine}>
+                {index + 1}. {rule}
+              </Text>
+            ))}
+            <Text style={styles.logoHint}>These Furlo rules stay on every pack. Add extra rules for this community if you want.</Text>
+            {extraRules.map((rule) => (
+              <View key={rule} style={styles.extraRuleRow}>
+                <Text style={styles.extraRuleText}>{rule}</Text>
+                <Pressable onPress={() => setExtraRules((prev) => prev.filter((item) => item !== rule))}>
+                  <Text style={styles.removeRule}>Remove</Text>
+                </Pressable>
+              </View>
+            ))}
+            <View style={styles.ruleAddRow}>
+              <TextInput
+                value={ruleDraft}
+                onChangeText={(text) => setRuleDraft(text.slice(0, MAX_PACK_RULE_LENGTH))}
+                placeholder="Add an extra pack rule"
+                placeholderTextColor={palette.faded}
+                style={[styles.input, { flex: 1 }]}
+              />
+              <Pressable onPress={addExtraRule} style={styles.addRuleBtn}>
+                <Text style={styles.addRuleText}>Add</Text>
+              </Pressable>
+            </View>
+
             <Pressable
               onPress={submit}
               disabled={saving}
@@ -210,7 +300,7 @@ export function CreatePackBottomSheet({ visible, onClose, onCreated }: Props) {
               {saving ? (
                 <ActivityIndicator color="#fff" />
               ) : (
-                <Text style={styles.submitText}>Create Pack 🐾</Text>
+                <Text style={styles.submitText}>{isEdit ? 'Save Changes' : 'Create Pack 🐾'}</Text>
               )}
             </Pressable>
           </ScrollView>
@@ -304,4 +394,28 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   submitText: { fontFamily: AppFonts.headingSemi, fontSize: 16, color: '#fff' },
+  ruleLine: { fontFamily: AppFonts.body, fontSize: 13, color: palette.evergreen, lineHeight: 18 },
+  extraRuleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: palette.cardLine,
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  extraRuleText: { flex: 1, fontFamily: AppFonts.body, fontSize: 13, color: palette.evergreen },
+  removeRule: { fontFamily: AppFonts.bodySemi, fontSize: 12, color: '#DC2626' },
+  ruleAddRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  addRuleBtn: {
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: palette.cardLine,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  addRuleText: { fontFamily: AppFonts.bodySemi, fontSize: 13, color: palette.evergreen },
 });

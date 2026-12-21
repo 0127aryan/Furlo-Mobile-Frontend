@@ -214,6 +214,8 @@ export interface Community {
   member_count?: number;
   category?: string | null;
   city?: string | null;
+  created_by_pet_id?: string | null;
+  can_edit?: boolean;
   status?: CommunityStatus | string | null;
   is_approved?: boolean;
   is_verified?: boolean;
@@ -221,6 +223,7 @@ export interface Community {
   joined?: boolean;
   is_joined?: boolean;
   trending?: boolean;
+  is_featured?: boolean;
   sample_members?: {
     id: string;
     name: string;

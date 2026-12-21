@@ -43,9 +43,10 @@ export async function listCommunities(params?: { q?: string; category?: string; 
   if (params?.petId) search.set('petId', params.petId);
   search.set('page', String(params?.page ?? 1));
   search.set('limit', String(params?.limit ?? PAGE_SIZE));
-  const data = await apiFetch<PaginationMeta & { communities?: Community[] }>(`/communities?${search.toString()}`);
+  const data = await apiFetch<PaginationMeta & { communities?: Community[]; featured?: Community | null }>(`/communities?${search.toString()}`);
   return {
     communities: normalizeCommunities(data),
+    featured: data.featured ? normalizeCommunity(data.featured) : null,
     ...paginationFrom(data),
   };
 }
@@ -108,6 +109,7 @@ export function createCommunity(body: {
   description: string;
   coverData?: string;
   logoData?: string;
+  rules?: string[];
 }) {
   return apiFetch<{ success: boolean; community: Community }>('/communities/create', {
     method: 'POST',
@@ -117,6 +119,32 @@ export function createCommunity(body: {
       location_city: body.city,
       coverData: body.coverData,
       logoData: body.logoData,
+      rules: body.rules,
+    },
+  });
+}
+
+export function updateCommunity(
+  communityId: string,
+  body: {
+    name: string;
+    category: string;
+    city?: string;
+    description: string;
+    coverData?: string;
+    logoData?: string;
+    rules?: string[];
+  },
+) {
+  return apiFetch<{ success: boolean; community: Community }>(`/communities/${encodeURIComponent(communityId)}`, {
+    method: 'PATCH',
+    json: {
+      ...body,
+      city: body.city,
+      location_city: body.city,
+      coverData: body.coverData,
+      logoData: body.logoData,
+      rules: body.rules,
     },
   });
 }

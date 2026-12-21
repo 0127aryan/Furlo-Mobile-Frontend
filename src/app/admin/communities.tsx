@@ -15,11 +15,13 @@ import {
 import {
   approveAdminCommunity,
   deleteAdminCommunity,
+  featureAdminCommunity,
   getAdminCommunitiesPending,
   rejectAdminCommunity,
   suspendAdminCommunity,
 } from '@/api/admin';
 import { AdminCommunityDetailSheet } from '@/components/admin/AdminCommunityDetailSheet';
+import { CreatePackBottomSheet } from '@/components/packs/CreatePackBottomSheet';
 import { AdminPager } from '@/components/admin/AdminPager';
 import { AdminSegmentedTabs } from '@/components/admin/AdminSegmentedTabs';
 import { AdminSheet } from '@/components/admin/AdminSheet';
@@ -28,6 +30,7 @@ import { AppFonts, TapTarget } from '@/constants/theme';
 import { useAdminStore } from '@/store/useAdminStore';
 import { PAGE_SIZE } from '@/lib/pagination';
 import { applyPackStatusToItem, applyPackStatusToList, subscribePackStatus } from '@/lib/subscribePackStatus';
+import { packInitial, packProfilePicUrl } from '@/lib/packImages';
 import type { AdminCommunityItem } from '@/types/admin';
 
 type Filter = 'pending' | 'approved' | 'rejected' | 'all';
@@ -38,6 +41,7 @@ export default function AdminCommunitiesScreen() {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<Filter>('pending');
   const [selected, setSelected] = useState<AdminCommunityItem | null>(null);
+  const [editing, setEditing] = useState<AdminCommunityItem | null>(null);
   const [rejecting, setRejecting] = useState<AdminCommunityItem | null>(null);
   const [reason, setReason] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -126,6 +130,27 @@ export default function AdminCommunitiesScreen() {
     }
   }
 
+  async function handleFeature(item: AdminCommunityItem) {
+    const nextFeatured = item.is_featured !== true;
+    setBusyId(item.id);
+    try {
+      const res = await featureAdminCommunity(item.id, nextFeatured);
+      if (res.success) {
+        setCommunities((prev) =>
+          prev.map((c) => ({
+            ...c,
+            is_featured: nextFeatured ? c.id === item.id : c.id === item.id ? false : c.is_featured,
+          }))
+        );
+        setSelected((prev) => (prev && prev.id === item.id ? { ...prev, is_featured: nextFeatured } : prev));
+      }
+    } catch (err) {
+      Alert.alert('Communities', err instanceof Error ? err.message : 'Failed to update featured pack');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function handleSuspend(item: AdminCommunityItem) {
     const nextSuspended = item.is_active !== false;
     setBusyId(item.id);
@@ -134,9 +159,17 @@ export default function AdminCommunitiesScreen() {
       if (res.success) {
         const nextActive = !nextSuspended;
         setCommunities((prev) =>
-          prev.map((c) => (c.id === item.id ? { ...c, is_active: nextActive } : c))
+          prev.map((c) =>
+            c.id === item.id
+              ? { ...c, is_active: nextActive, is_featured: nextActive ? c.is_featured : false }
+              : c
+          )
         );
-        setSelected((prev) => (prev && prev.id === item.id ? { ...prev, is_active: nextActive } : prev));
+        setSelected((prev) =>
+          prev && prev.id === item.id
+            ? { ...prev, is_active: nextActive, is_featured: nextActive ? prev.is_featured : false }
+            : prev
+        );
       }
     } catch (err) {
       Alert.alert('Communities', err instanceof Error ? err.message : 'Failed to update pack');
@@ -198,8 +231,7 @@ export default function AdminCommunitiesScreen() {
           <Text style={styles.empty}>No communities in this queue.</Text>
         ) : (
           filtered.map((item) => {
-            const cover = item.cover_image_url || item.banner_url || item.image_url;
-            const avatar = item.logo_image_url || item.avatar_url || cover;
+            const avatar = packProfilePicUrl(item);
             return (
               <View key={item.id} style={styles.card}>
                 <Pressable onPress={() => setSelected(item)} style={styles.cardBody}>
@@ -215,6 +247,7 @@ export default function AdminCommunitiesScreen() {
                     <Text style={styles.meta}>
                       {item.category || 'Pack'} · {item.creator?.name || 'Unknown creator'}
                       {item.is_active === false ? ' · Suspended' : ''}
+                      {item.is_featured ? ' · Featured' : ''}
                     </Text>
                     {item.description ? (
                       <Text style={styles.desc} numberOfLines={2}>
@@ -297,6 +330,31 @@ export default function AdminCommunitiesScreen() {
         }}
         onDelete={() => {
           if (selected) confirmDelete(selected);
+        }}
+        onEdit={() => {
+          if (!selected) return;
+          setEditing(selected);
+          setSelected(null);
+        }}
+        onFeature={() => {
+          if (selected) void handleFeature(selected);
+        }}
+      />
+      <CreatePackBottomSheet
+        visible={Boolean(editing)}
+        pack={
+          editing
+            ? {
+                ...editing,
+                city: editing.city || editing.location_city || null,
+                description: editing.description || '',
+              }
+            : null
+        }
+        onClose={() => setEditing(null)}
+        onCreated={() => {
+          setEditing(null);
+          void load(page);
         }}
       />
 

@@ -3,6 +3,7 @@ import {
   isPendingCommunity,
   isPackJoined,
   DEFAULT_PACK_RULES,
+  packDisplayRules,
 } from '../communityStatus';
 
 describe('isVerifiedCommunity', () => {
@@ -63,5 +64,14 @@ describe('DEFAULT_PACK_RULES', () => {
 
   it('first item contains "kind"', () => {
     expect(DEFAULT_PACK_RULES[0].toLowerCase()).toContain('kind');
+  });
+});
+
+describe('packDisplayRules', () => {
+  it('keeps the basic rules and appends extras', () => {
+    expect(packDisplayRules(['Bring water for every dog.'])).toEqual([
+      ...DEFAULT_PACK_RULES,
+      'Bring water for every dog.',
+    ]);
   });
 });

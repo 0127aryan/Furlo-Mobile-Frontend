@@ -72,6 +72,13 @@ export function suspendAdminCommunity(id: string, suspended: boolean) {
   );
 }
 
+export function featureAdminCommunity(id: string, featured: boolean) {
+  return apiFetch<{ success: boolean; community: AdminCommunityItem }>(
+    `/admin/communities/${id}/feature`,
+    { method: 'POST', json: { featured } }
+  );
+}
+
 export function deleteAdminCommunity(id: string) {
   return apiFetch<{ success: boolean; communityId: string }>(`/admin/communities/${id}`, {
     method: 'DELETE',

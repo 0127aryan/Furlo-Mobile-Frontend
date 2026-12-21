@@ -8,6 +8,7 @@ import {
   setTokens,
 } from '@/lib/secureStore';
 import { showLoggedOutPrompt } from '@/lib/loggedOutPrompt';
+import { userFacingApiError } from '@/lib/userFacingApiError';
 import { useAuthStore } from '@/store/useAuthStore';
 
 const API_PORT = 4000;
@@ -106,7 +107,7 @@ async function readErrorMessage(response: Response): Promise<string> {
   } catch {
     errorMessage = response.statusText || errorMessage;
   }
-  return errorMessage;
+  return userFacingApiError(errorMessage, response.status);
 }
 
 export async function apiFetch<T = unknown>(path: string, options: FetchOptions = {}): Promise<T> {

@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { adminColors } from '@/constants/adminTheme';
 import { AppFonts, TapTarget } from '@/constants/theme';
+import { packInitial, packProfilePicUrl } from '@/lib/packImages';
 import type { AdminCommunityItem } from '@/types/admin';
 
 type Props = {
@@ -26,6 +27,8 @@ type Props = {
   onReject: () => void;
   onSuspend: () => void;
   onDelete: () => void;
+  onEdit: () => void;
+  onFeature: () => void;
 };
 
 type IoniconName = ComponentProps<typeof Ionicons>['name'];
@@ -94,13 +97,19 @@ export function AdminCommunityDetailSheet({
   onReject,
   onSuspend,
   onDelete,
+  onEdit,
+  onFeature,
 }: Props) {
   const insets = useSafeAreaInsets();
   const cardMaxHeight =
     Dimensions.get('window').height - Math.max(insets.top, 16) - Math.max(insets.bottom, 16) - 8;
   const pending = community?.status === 'pending';
+  const canFeature =
+    Boolean(community) &&
+    (community?.is_featured === true ||
+      ((community?.status === 'approved' || community?.is_approved === true) && community?.is_active !== false));
   const cover = community?.cover_image_url || community?.banner_url;
-  const avatar = community?.logo_image_url || community?.avatar_url || community?.image_url || cover;
+  const avatar = community ? packProfilePicUrl(community) : null;
   const location = community?.location_city || community?.city || 'Bangalore';
   const members = community?.member_count || community?.members_count || 1;
   const status = community ? statusCopy(community.status) : statusCopy('pending');
@@ -221,6 +230,14 @@ export function AdminCommunityDetailSheet({
                   <Text style={styles.closeDetailsLabel}>Close Details</Text>
                 </Pressable>
                 <View style={styles.footerActions}>
+                  <Pressable disabled={busy} onPress={onEdit} style={styles.suspendBtn}>
+                    <Text style={styles.suspendLabel}>Edit Pack</Text>
+                  </Pressable>
+                  <Pressable disabled={busy || !canFeature} onPress={onFeature} style={styles.suspendBtn}>
+                    <Text style={styles.suspendLabel}>
+                      {community.is_featured ? 'Unfeature Pack' : 'Feature Pack'}
+                    </Text>
+                  </Pressable>
                   <Pressable disabled={busy} onPress={onSuspend} style={styles.suspendBtn}>
                     <Text style={styles.suspendLabel}>
                       {community.is_active === false ? 'Restore Pack' : 'Suspend Pack'}

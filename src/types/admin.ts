@@ -76,6 +76,9 @@ export interface AdminCommunityItem {
   category?: string;
   status: 'pending' | 'approved' | 'rejected' | string;
   is_active?: boolean;
+  is_approved?: boolean;
+  is_featured?: boolean;
+  rules?: string[];
   rejection_reason?: string;
   created_at: string;
   creator?: {
