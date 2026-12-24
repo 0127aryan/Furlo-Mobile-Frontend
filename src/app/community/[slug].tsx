@@ -26,7 +26,7 @@ import { ReportPostModal } from '@/components/feed/ReportPostModal';
 import { PackTitleWithBadges } from '@/components/packs/PackTitleWithBadges';
 import { AppFonts, palette, TapTarget } from '@/constants/theme';
 import { isPackJoined, packDisplayRules } from '@/lib/communityStatus';
-import { canEditPack } from '@/lib/packImages';
+import { canEditPack, packInitial, packProfilePicUrl } from '@/lib/packImages';
 import { usePostVerb } from '@/hooks/usePostVerb';
 import { appendUniqueById, dedupeById, PAGE_SIZE, prependUniqueById } from '@/lib/pagination';
 import { applyPetBadgeToPosts, subscribePetBadges } from '@/lib/subscribePetBadges';
@@ -322,6 +322,7 @@ export default function CommunityHubScreen() {
   }
 
   const cover = community.cover_image_url || community.logo_image_url;
+  const logo = packProfilePicUrl(community);
   const previewMembers = members.slice(0, 4);
   const extraMembers = Math.max(0, (memberTotal || community.member_count || members.length) - previewMembers.length);
   const listData = tab === 'feed' ? posts.filter((post) => post?.id) : tab === 'members' ? members : [];
@@ -362,6 +363,13 @@ export default function CommunityHubScreen() {
 
         <View style={styles.body}>
           <View style={styles.logoRow}>
+            <View style={styles.logo}>
+              {logo ? (
+                <Image source={{ uri: logo }} style={styles.logoImage} contentFit="cover" />
+              ) : (
+                <Text style={styles.logoInitial}>{packInitial(community.name) || '🐾'}</Text>
+              )}
+            </View>
             <View style={styles.actions}>
               {canEditPack({
                 canEdit: community.can_edit,
@@ -589,9 +597,24 @@ const styles = StyleSheet.create({
   feedItem: { paddingHorizontal: 16, width: '100%' },
   memberItem: { paddingHorizontal: 16, paddingTop: 10 },
   emptyWrap: { paddingHorizontal: 16, paddingTop: 8 },
-  body: { paddingHorizontal: 16, paddingTop: 16 },
-  logoRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  body: { paddingHorizontal: 16, paddingTop: 12 },
+  logoRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 },
+  logo: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    borderWidth: 4,
+    borderColor: palette.cream,
+    backgroundColor: palette.tabTrack,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: -44,
+    flexShrink: 0,
+  },
+  logoImage: { width: '100%', height: '100%' },
+  logoInitial: { fontFamily: AppFonts.heading, fontSize: 28, color: palette.amber },
+  actions: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
   joinBtn: {
     backgroundColor: palette.evergreenSoft,
     borderRadius: 999,

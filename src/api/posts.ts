@@ -37,7 +37,9 @@ export async function getFeed(
 }
 
 export async function getTrendingHashtags() {
-  const tags = await apiFetch<{ name: string; usage_count: number }[]>('/posts/trending-hashtags', { skipAuth: true });
+  const tags = await apiFetch<{ name: string; usage_count: number }[]>('/posts/trending-hashtags?limit=5', {
+    skipAuth: true,
+  });
   if (Array.isArray(tags)) writeQueryCache(hashtagsCacheKey(), tags);
   return tags;
 }

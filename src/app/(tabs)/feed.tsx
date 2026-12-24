@@ -316,7 +316,7 @@ export default function FeedScreen() {
                   <Ionicons name="flame" size={14} color={palette.amber} />
                   <Text style={styles.trendingLabel}>TRENDING</Text>
                 </View>
-                {trendingHashtags.map((tag) => {
+                {trendingHashtags.slice(0, 5).map((tag) => {
                   const slug = normalizeHashtagSlug(tag.name);
                   if (!slug) return null;
                   const isActive = activeHashtag === slug;
